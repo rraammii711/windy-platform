@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>خريطة الطقس - Windy Clone</title>
+    <!-- MapLibre GL -->
+    <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="map"></div>
+    <div id="tooltip" class="hidden"></div>
+    
+    <div id="ui-overlay">
+        <div class="header">
+            <h1>خريطة الطقس</h1>
+            <div class="search-container">
+                <input type="text" id="location-search" placeholder="ابحث عن مدينة أو موقع...">
+            </div>
+        </div>
+        <div id="layers-menu" class="layers-menu">
+            <h3>طبقات الطقس</h3>
+            <div class="layer-btn active" data-layer="wind" data-basemap="dark">الرياح</div>
+            <div class="layer-btn" data-layer="temperature" data-basemap="dark">درجة الحرارة</div>
+            <div class="layer-btn" data-layer="rain-forecast" data-basemap="dark">توقعات الأمطار</div>
+            <div class="layer-btn" data-layer="rain-accumulation" data-basemap="dark">تراكم الأمطار</div>
+            <div class="layer-btn" data-layer="clouds" data-basemap="dark">الغيوم</div>
+            <div class="layer-btn" data-layer="thunder" data-basemap="dark">العواصف الرعدية CAPE</div>
+            <div class="layer-btn" data-layer="pressure" data-basemap="dark">المنخفضات الجوية والضغط</div>
+            <div class="layer-btn" data-layer="rain" data-basemap="dark">الأمطار الحية</div>
+            <div class="layer-btn" data-layer="lightning" data-basemap="dark">البرق</div>
+            <div class="layer-btn" data-layer="radar-composite" data-basemap="dark">رادار الطقس الشامل</div>
+        </div>
+    </div>
+    
+    <div id="forecast-card" class="hidden">
+        <button class="close-btn">&times;</button>
+        <div id="forecast-content"></div>
+    </div>
+
+    <div id="color-legend">
+        <div id="legend-title">مفتاح الألوان</div>
+        <div class="legend-bar" id="legend-gradient"></div>
+        <div id="legend-labels" style="display:flex; justify-content:space-between; margin-top:4px; font-size:10px; color:#aaa;"></div>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>

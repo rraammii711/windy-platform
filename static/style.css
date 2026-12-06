@@ -1,0 +1,208 @@
+body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #111;
+}
+
+#map {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 100%;
+    background: #000;
+}
+
+#tooltip {
+    position: absolute;
+    z-index: 30;
+    background: rgba(15, 15, 15, 0.9);
+    color: #fff;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    pointer-events: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+    backdrop-filter: blur(6px);
+    direction: rtl;
+    transform: translate(-50%, -120%);
+    white-space: nowrap;
+}
+
+#tooltip.hidden {
+    display: none;
+}
+
+#ui-overlay {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    z-index: 10;
+    color: white;
+    pointer-events: none;
+    max-width: 300px;
+}
+
+#ui-overlay * {
+    pointer-events: auto;
+}
+
+.header h1 {
+    margin: 0;
+    font-size: 22px;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    color: #fff;
+}
+
+.search-container {
+    margin-top: 10px;
+}
+
+#location-search {
+    background: rgba(30, 30, 30, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: white;
+    padding: 8px 12px;
+    border-radius: 6px;
+    width: 100%;
+    box-sizing: border-box;
+    outline: none;
+    font-family: inherit;
+    font-size: 14px;
+}
+
+#location-search::placeholder {
+    color: #aaa;
+}
+
+.layers-menu {
+    margin-top: 15px;
+    background: rgba(20, 20, 20, 0.85);
+    backdrop-filter: blur(8px);
+    padding: 12px;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    max-height: calc(100vh - 160px);
+    overflow-y: auto;
+}
+
+.layers-menu h3 {
+    margin: 0 0 10px 0;
+    font-size: 15px;
+    color: #4da6ff;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 6px;
+}
+
+.layer-btn {
+    display: block;
+    width: 100%;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #ddd;
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    border-radius: 4px;
+    text-align: right;
+    cursor: pointer;
+    font-size: 13px;
+    font-family: inherit;
+    transition: all 0.2s ease;
+}
+
+.layer-btn:hover {
+    background: rgba(77, 166, 255, 0.2);
+    border-color: rgba(77, 166, 255, 0.4);
+    color: #fff;
+}
+
+.layer-btn.active {
+    background: #0078d4;
+    border-color: #0086f0;
+    color: #fff;
+    font-weight: bold;
+}
+
+#forecast-card {
+    position: absolute;
+    left: 20px;
+    bottom: 40px;
+    width: 320px;
+    background: rgba(20, 20, 20, 0.92);
+    backdrop-filter: blur(10px);
+    color: white;
+    padding: 20px;
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    z-index: 20;
+    transition: transform 0.3s ease;
+    text-align: right;
+    direction: rtl;
+}
+
+#forecast-card.hidden {
+    transform: translateX(-360px);
+}
+
+.close-btn {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: auto;
+    background: none;
+    border: none;
+    color: #aaa;
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.close-btn:hover {
+    color: #fff;
+}
+
+.forecast-item {
+    margin-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 8px;
+}
+
+.forecast-time {
+    font-size: 12px;
+    color: #aaa;
+}
+
+.forecast-val {
+    font-size: 16px;
+    font-weight: bold;
+    margin-top: 4px;
+}
+
+#color-legend {
+    position: absolute;
+    bottom: 40px;
+    right: 20px;
+    background: rgba(20, 20, 20, 0.88);
+    backdrop-filter: blur(8px);
+    padding: 10px 15px;
+    border-radius: 8px;
+    color: white;
+    z-index: 10;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    font-size: 12px;
+    direction: rtl;
+    text-align: right;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+}
+
+.legend-bar {
+    width: 180px;
+    height: 12px;
+    border-radius: 3px;
+    margin-top: 6px;
+}

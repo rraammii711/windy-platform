@@ -1,0 +1,13 @@
+{
+  "name": "windy-clone",
+  "version": "1.0.0",
+  "description": "Windy Clone - Real-time Weather in Node.js",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "pngjs": "^7.0.0"
+  }
+}

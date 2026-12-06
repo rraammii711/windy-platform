@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سما حضرموت العالمية | Sama Hadramout International</title>
+    
+    <!-- MapLibre GL JS -->
+    <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --glass: rgba(20, 20, 25, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --accent: #00aaff;
+        }
+        
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0a0a0c;
+            font-family: 'Tajawal', sans-serif;
+            color: white;
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+        }
+        
+        /* Glassmorphism UI */
+        .overlay {
+            position: absolute;
+            z-index: 10;
+            pointer-events: none;
+        }
+        
+        .glass-panel {
+            background: var(--glass);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            pointer-events: auto;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+        
+        .header {
+            top: 20px;
+            right: 20px;
+            padding: 15px 25px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .header h1 {
+            margin: 0;
+            font-size: 1.4rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, #fff, #aaa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .sidebar {
+            top: 100px;
+            right: 20px;
+            width: 240px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .layer-item {
+            padding: 10px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .layer-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+        
+        .layer-item.active {
+            background: var(--accent);
+            color: #fff;
+        }
+        
+        .controls {
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 15px 30px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            width: 80%;
+            max-width: 800px;
+        }
+        
+        .timeline {
+            flex-grow: 1;
+            height: 4px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+            position: relative;
+            cursor: pointer;
+        }
+        
+        .timeline-progress {
+            position: absolute;
+            height: 100%;
+            background: var(--accent);
+            width: 0%;
+            border-radius: 2px;
+        }
+        
+        .timeline-handle {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            background: white;
+            border-radius: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        .search-box {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 300px;
+            padding: 10px 20px;
+        }
+        
+        .search-box input {
+            background: transparent;
+            border: none;
+            color: white;
+            width: 100%;
+            font-family: inherit;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        .data-card {
+            position: absolute;
+            bottom: 100px;
+            right: 20px;
+            width: 240px;
+            padding: 20px;
+            display: none;
+        }
+
+        .data-card h3 { margin: 0 0 15px 0; font-size: 1.1rem; }
+        .data-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.9rem; color: #ccc; }
+        .data-value { color: white; font-weight: bold; }
+
+        /* Icons */
+        .icon { width: 18px; height: 18px; }
+
+        @media (max-width: 768px) {
+            .sidebar { display: none; }
+            .header h1 { font-size: 1.1rem; }
+            .controls { width: 90%; padding: 10px 15px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    
+    <!-- UI Elements -->
+    <div class="overlay header glass-panel">
+        <h1>سما حضرموت العالمية</h1>
+        <div style="font-size: 0.8rem; color: #888;">0$ Ops • 60 FPS • WebGL</div>
+    </div>
+    
+    <div class="overlay search-box glass-panel">
+        <input type="text" placeholder="ابحث عن مدينة...">
+    </div>
+    
+    <div class="overlay sidebar glass-panel">
+        <div class="layer-item active" data-layer="wind">
+            <span>الرياح والضغط</span>
+        </div>
+        <div class="layer-item" data-layer="live">
+            <span>عرض مباشر (أقمار صناعية)</span>
+        </div>
+        <div class="layer-item" data-layer="rain">
+            <span>رادار الأمطار الحية</span>
+        </div>
+        <div class="layer-item" data-layer="temp">
+            <span>درجات الحرارة</span>
+        </div>
+        <div class="layer-item" data-layer="clouds">
+            <span>السحب والغيوم</span>
+        </div>
+        <div class="layer-item" data-layer="waves">
+            <span>الأمواج والبحار</span>
+        </div>
+        <div class="layer-item" data-layer="dust">
+            <span>الغبار والأتربة</span>
+        </div>
+        <div class="layer-item" data-layer="lightning">
+            <span>البرق والرعد</span>
+        </div>
+    </div>
+    
+    <div class="overlay data-card glass-panel" id="data-card">
+        <h3 id="location-name">الموقع المختار</h3>
+        <div class="data-row"><span>الحرارة:</span> <span class="data-value" id="val-temp">--</span></div>
+        <div class="data-row"><span>الرياح:</span> <span class="data-value" id="val-wind">--</span></div>
+        <div class="data-row"><span>الضغط:</span> <span class="data-value" id="val-press">--</span></div>
+        <div class="data-row"><span>الأمطار:</span> <span class="data-value" id="val-rain">--</span></div>
+    </div>
+    
+    <div class="overlay controls glass-panel">
+        <div style="font-size: 0.9rem; min-width: 60px;">الآن</div>
+        <div class="timeline" id="timeline">
+            <div class="timeline-progress" id="timeline-progress"></div>
+            <div class="timeline-handle" id="timeline-handle"></div>
+        </div>
+        <div style="font-size: 0.9rem; min-width: 60px;">+48 ساعة</div>
+    </div>
+
+    <script src="js/wind-gl.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
