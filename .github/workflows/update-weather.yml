@@ -11,7 +11,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: 'pages'
+  group: update-weather-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -47,8 +47,25 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git add public/weather-data/
-          git commit -m "Auto-update weather textures and metadata: $(date -u)" || echo "No changes to commit"
-          git push
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Auto-update weather textures and metadata: $(date -u) [skip ci]"
+            for i in {1..3}; do
+              echo "Attempt $i: pulling and pushing..."
+              if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push origin "${GITHUB_REF_NAME}"; then
+                echo "Successfully pushed changes."
+                break
+              else
+                if [ $i -eq 3 ]; then
+                  echo "Error: Push failed after 3 attempts."
+                  exit 1
+                fi
+                echo "Push failed, retrying in 5s..."
+                sleep 5
+              fi
+            done
+          fi
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
