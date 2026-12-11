@@ -1,240 +1,306 @@
-import React, { useEffect, useRef, useState } from "react";
-import maplibregl from "maplibre-gl";
-import "maplibre-gl/dist/maplibre-gl.css";
+import React, { useEffect, useState } from "react";
 
-interface LayerDef {
-  id: string;
+interface City {
   name: string;
-  unit: string;
-  icon: string;
-  colors: string[];
+  region: string;
+  lat: number;
+  lon: number;
 }
 
-const WEATHER_LAYERS: LayerDef[] = [
-  { id: "wind", name: "الرياح", unit: "م/ث", icon: "💨", colors: ["#1e3a8a", "#0284c7", "#10b981", "#facc15", "#ef4444"] },
-  { id: "temp", name: "الحرارة", unit: "°م", icon: "🌡️", colors: ["#3b82f6", "#06b6d4", "#22c55e", "#f97316", "#dc2626"] },
-  { id: "rain", name: "الأمطار", unit: "مم", icon: "🌧️", colors: ["#0f172a", "#0369a1", "#38bdf8", "#818cf8", "#c084fc"] },
-  { id: "rain_forecast", name: "توقعات الأمطار", unit: "مم/س", icon: "🌦️", colors: ["#0f172a", "#0284c7", "#34d399", "#fbbf24", "#f43f5e"] },
-  { id: "rain_acc", name: "تراكم الأمطار", unit: "مم", icon: "💧", colors: ["#1e1b4b", "#1d4ed8", "#06b6d4", "#a855f7", "#ec4899"] },
-  { id: "clouds", name: "الغيوم", unit: "%", icon: "☁️", colors: ["#0f172a", "#334155", "#64748b", "#cbd5e1", "#f8fafc"] },
-  { id: "cape", name: "العواصف الرعدية CAPE", unit: "J/kg", icon: "⚡", colors: ["#0f172a", "#15803d", "#eab308", "#ea580c", "#b91c1c"] },
-  { id: "pressure", name: "المنخفضات والضغط", unit: "hPa", icon: "🌀", colors: ["#7c3aed", "#2563eb", "#10b981", "#f59e0b", "#ef4444"] },
-  { id: "lightning", name: "البرق", unit: "صاعقة", icon: "🌩️", colors: ["#090d16", "#312e81", "#6d28d9", "#f59e0b", "#fef08a"] },
-  { id: "radar", name: "رادار الطقس الشامل", unit: "dBZ", icon: "📡", colors: ["#0f172a", "#059669", "#eab308", "#dc2626", "#9333ea"] }
+interface CityWeather {
+  temp: number;
+  wind: number;
+  humidity: number;
+  pressure: number;
+  rain: number;
+  code: number;
+}
+
+interface ModelSummary {
+  model: string;
+  label: string;
+  temp: number;
+  wind: number;
+  rain: number;
+  pressure: number;
+}
+
+const YEMEN_CITIES: City[] = [
+  { name: "صنعاء", region: "الأمانة", lat: 15.3694, lon: 44.191 },
+  { name: "عدن", region: "الساحل", lat: 12.7855, lon: 45.0187 },
+  { name: "المكلا", region: "حضرموت", lat: 14.5425, lon: 49.1242 },
+  { name: "سيئون", region: "حضرموت الوادي", lat: 15.943, lon: 48.787 },
+  { name: "تعز", region: "المرتفعات", lat: 13.5776, lon: 44.0178 },
+  { name: "الحديدة", region: "تهامة", lat: 14.7979, lon: 42.953 },
+  { name: "إب", region: "المرتفعات", lat: 13.9667, lon: 44.1833 },
+  { name: "سقطرى", region: "الأرخبيل", lat: 12.6489, lon: 54.0189 }
 ];
 
+function weatherLabel(code: number): { text: string; icon: string } {
+  if (code === 0) return { text: "صحو صافي", icon: "☀️" };
+  if (code <= 3) return { text: "غائم جزئياً", icon: "⛅" };
+  if (code <= 48) return { text: "ضباب / غبار خفيف", icon: "🌫️" };
+  if (code <= 67) return { text: "أمطار خفيفة - متوسطة", icon: "🌧️" };
+  if (code <= 82) return { text: "زخات مطرية", icon: "🌦️" };
+  return { text: "عواصف رعدية", icon: "⛈️" };
+}
+
 export default function App() {
-  const mapContainer = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const mapRef = useRef<maplibregl.Map | null>(null);
-  const [activeLayer, setActiveLayer] = useState<string>("wind");
-  const [forecastHour, setForecastHour] = useState<number>(0);
-  const [isPlaying, setIsPlaying] = useState<boolean>(true);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [coords, setCoords] = useState({ lat: 15.93, lon: 48.78 });
-  const [weatherData, setWeatherData] = useState({
-    temp: "28.4",
-    wind: "6.2",
-    pressure: "1012",
-    clouds: "18",
-    rain: "0.0",
-    cape: "140"
-  });
+  const [tab, setTab] = useState<"home" | "radar" | "models">("home");
+  const [selectedCity, setSelectedCity] = useState<City>(YEMEN_CITIES[2]);
+  const [cityData, setCityData] = useState<Record<string, CityWeather>>({});
+  const [models, setModels] = useState<ModelSummary[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
+    const fetchAllCities = async () => {
       try {
+        const lats = YEMEN_CITIES.map((c) => c.lat).join(",");
+        const lons = YEMEN_CITIES.map((c) => c.lon).join(",");
         const res = await fetch(
-          `https://open-meteo.com{coords.lat.toFixed(2)}&longitude=${coords.lon.toFixed(2)}&hourly=temperature_2m,precipitation,cloud_cover,pressure_msl,wind_speed_10m,cape&forecast_days=2`,
-          { signal: controller.signal }
+          `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,surface_pressure,wind_speed_10m&timezone=Asia%2FAden`
         );
-        const data = await res.json();
-        if (data?.hourly) {
-          const idx = Math.min(forecastHour, data.hourly.temperature_2m.length - 1);
-          setWeatherData({
-            temp: Number(data.hourly.temperature_2m[idx] ?? 26).toFixed(1),
-            wind: (Number(data.hourly.wind_speed_10m[idx] ?? 15) / 3.6).toFixed(1),
-            pressure: Math.round(Number(data.hourly.pressure_msl[idx] ?? 1013)).toString(),
-            clouds: Math.round(Number(data.hourly.cloud_cover[idx] ?? 10)).toString(),
-            rain: Number(data.hourly.precipitation[idx] ?? 0).toFixed(1),
-            cape: Math.round(Number(data.hourly.cape[idx] ?? 0)).toString()
-          });
-        }
+        const raw = await res.json();
+        const arr = Array.isArray(raw) ? raw : [raw];
+        const next: Record<string, CityWeather> = {};
+        YEMEN_CITIES.forEach((city, idx) => {
+          const cur = arr[idx]?.current;
+          if (cur) {
+            next[city.name] = {
+              temp: Math.round(cur.temperature_2m),
+              wind: Math.round(cur.wind_speed_10m),
+              humidity: Math.round(cur.relative_humidity_2m),
+              pressure: Math.round(cur.surface_pressure),
+              rain: Number(cur.precipitation || 0),
+              code: Number(cur.weather_code || 0)
+            };
+          }
+        });
+        setCityData(next);
       } catch {}
-    }, 350);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
     };
-  }, [coords, forecastHour]);
-
-  useEffect(() => {
-    if (!mapContainer.current || mapRef.current) return;
-    const map = new maplibregl.Map({
-      container: mapContainer.current,
-      style: "https://cartocdn.com",
-      center: [48.78, 15.93],
-      zoom: 4.5
-    });
-    map.addControl(new maplibregl.NavigationControl(), "bottom-left");
-    map.on("mousemove", (e) => {
-      setCoords({ lat: e.lngLat.lat, lon: e.lngLat.lng });
-    });
-    mapRef.current = map;
-    return () => {
-      map.remove();
-      mapRef.current = null;
-    };
+    fetchAllCities();
   }, []);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    let animId: number;
-    const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+    if (tab !== "models") return;
+    const fetchModels = async () => {
+      setLoading(true);
+      try {
+        const defs = [
+          { id: "ecmwf_ifs025", label: "ECMWF الأوروبي (0.25°)" },
+          { id: "gfs_seamless", label: "GFS الأمريكي" },
+          { id: "icon_seamless", label: "ICON الألماني" }
+        ];
+        const results = await Promise.all(
+          defs.map(async (d) => {
+            const r = await fetch(
+              `https://api.open-meteo.com/v1/forecast?latitude=${selectedCity.lat}&longitude=${selectedCity.lon}&hourly=temperature_2m,precipitation,wind_speed_10m,pressure_msl&models=${d.id}&forecast_days=1`
+            );
+            const j = await r.json();
+            return {
+              model: d.id,
+              label: d.label,
+              temp: Number(j?.hourly?.temperature_2m?.[0] ?? 0),
+              wind: Number(j?.hourly?.wind_speed_10m?.[0] ?? 0),
+              rain: Number(j?.hourly?.precipitation?.[0] ?? 0),
+              pressure: Math.round(Number(j?.hourly?.pressure_msl?.[0] ?? 1013))
+            };
+          })
+        );
+        setModels(results);
+      } catch {}
+      setLoading(false);
     };
-    resize();
-    window.addEventListener("resize", resize);
-
-    const particles = Array.from({ length: 420 }, () => ({
-      x: Math.random() * window.innerWidth,
-      y: Math.random() * window.innerHeight,
-      age: Math.random() * 100
-    }));
-
-    const layerObj = WEATHER_LAYERS.find((l) => l.id === activeLayer) || WEATHER_LAYERS[0];
-    let tick = 0;
-
-    const render = () => {
-      tick += 0.015;
-      const w = canvas.width;
-      const h = canvas.height;
-
-      if (activeLayer === "wind") {
-        ctx.fillStyle = "rgba(8, 15, 30, 0.08)";
-        ctx.fillRect(0, 0, w, h);
-        ctx.lineWidth = 1.6;
-        particles.forEach((p) => {
-          const angle =
-            Math.sin((p.x / w) * 5 + tick + forecastHour * 0.2) * 1.4 +
-            Math.cos((p.y / h) * 4 - tick) * 1.1;
-          const speed = 1.8 + (forecastHour % 6) * 0.25;
-          const nx = p.x + Math.cos(angle) * speed;
-          const ny = p.y + Math.sin(angle) * speed;
-
-          ctx.strokeStyle = speed > 2.4 ? "rgba(56, 189, 248, 0.75)" : "rgba(52, 211, 153, 0.65)";
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(nx, ny);
-          ctx.stroke();
-
-          p.x = nx;
-          p.y = ny;
-          p.age += 1;
-          if (p.x < 0 || p.x > w || p.y < 0 || p.y > h || p.age > 110) {
-            p.x = Math.random() * w;
-            p.y = Math.random() * h;
-            p.age = 0;
-          }
-        });
-      } else {
-        ctx.clearRect(0, 0, w, h);
-        const shiftX = Math.sin(tick * 0.5 + forecastHour * 0.3) * 140;
-        const shiftY = Math.cos(tick * 0.4 + forecastHour * 0.2) * 90;
-
-        const grad1 = ctx.createRadialGradient(w * 0.42 + shiftX, h * 0.48 + shiftY, 30, w * 0.42 + shiftX, h * 0.48 + shiftY, w * 0.45);
-        grad1.addColorStop(0, layerObj.colors[4] + "66");
-        grad1.addColorStop(0.45, layerObj.colors[3] + "44");
-        grad1.addColorStop(0.75, layerObj.colors[2] + "28");
-        grad1.addColorStop(1, "transparent");
-        ctx.fillStyle = grad1;
-        ctx.fillRect(0, 0, w, h);
-
-        const grad2 = ctx.createRadialGradient(w * 0.72 - shiftX, h * 0.35 - shiftY, 20, w * 0.72 - shiftX, h * 0.35 - shiftY, w * 0.35);
-        grad2.addColorStop(0, layerObj.colors[3] + "55");
-        grad2.addColorStop(0.6, layerObj.colors[1] + "33");
-        grad2.addColorStop(1, "transparent");
-        ctx.fillStyle = grad2;
-        ctx.fillRect(0, 0, w, h);
-
-        if ((activeLayer === "lightning" || activeLayer === "cape") && Math.random() > 0.88) {
-          const lx = w * 0.35 + Math.random() * w * 0.35;
-          const ly = h * 0.3 + Math.random() * h * 0.35;
-          ctx.fillStyle = "rgba(254, 240, 138, 0.9)";
-          ctx.beginPath();
-          ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      if (isPlaying) {
-        animId = requestAnimationFrame(render);
-      }
-    };
-
-    render();
-    return () => {
-      cancelAnimationFrame(animId);
-      window.removeEventListener("resize", resize);
-    };
-  }, [activeLayer, forecastHour, isPlaying]);
-
-  useEffect(() => {
-    if (!isPlaying) return;
-    const interval = setInterval(() => {
-      setForecastHour((prev) => (prev + 1) % 25);
-    }, 2200);
-    return () => clearInterval(interval);
-  }, [isPlaying]);
+    fetchModels();
+  }, [tab, selectedCity]);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchQuery.trim() || !mapRef.current) return;
+    if (!searchQuery.trim()) return;
     try {
-      const res = await fetch(`https://open-meteo.com{encodeURIComponent(searchQuery)}&count=1&language=ar`);
+      const res = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(searchQuery)}&count=1&language=ar`
+      );
       const data = await res.json();
       if (data?.results?.[0]) {
-        const { latitude, longitude } = data.results[0];
-        setCoords({ lat: latitude, lon: longitude });
-        mapRef.current.flyTo({ center: [longitude, latitude], zoom: 7.5, duration: 1500 });
+        const hit = data.results[0];
+        const customCity: City = {
+          name: hit.name,
+          region: hit.admin1 || hit.country || "اليمن",
+          lat: hit.latitude,
+          lon: hit.longitude
+        };
+        setSelectedCity(customCity);
+        const wRes = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${hit.latitude}&longitude=${hit.longitude}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,surface_pressure,wind_speed_10m`
+        );
+        const wJson = await wRes.json();
+        if (wJson?.current) {
+          setCityData((prev) => ({
+            ...prev,
+            [customCity.name]: {
+              temp: Math.round(wJson.current.temperature_2m),
+              wind: Math.round(wJson.current.wind_speed_10m),
+              humidity: Math.round(wJson.current.relative_humidity_2m),
+              pressure: Math.round(wJson.current.surface_pressure),
+              rain: Number(wJson.current.precipitation || 0),
+              code: Number(wJson.current.weather_code || 0)
+            }
+          }));
+        }
       }
     } catch {}
   };
 
-  const activeLayerObj = WEATHER_LAYERS.find((l) => l.id === activeLayer) || WEATHER_LAYERS[0];
+  const current = cityData[selectedCity.name];
+  const wInfo = weatherLabel(current?.code ?? 0);
 
   return (
-    <div dir="rtl" className="relative w-screen h-screen overflow-hidden bg-slate-950 text-white font-sans select-none">
-      <div ref={mapContainer} className="fixed inset-0 w-full h-full z-0" />
-      <canvas ref={canvasRef} className="fixed inset-0 w-full h-full z-10 pointer-events-none opacity-65" />
-
-      <form onSubmit={handleSearch} className="fixed top-4 left-1/2 -translate-x-1/2 z-30 w-72 sm:w-80">
-        <div className="flex items-center bg-slate-900/80 backdrop-blur-xl border border-slate-700/70 rounded-full px-4 py-2 shadow-2xl">
-          <span className="ml-2 text-sky-400">🔍</span>
+    <div dir="rtl" className="min-h-screen bg-[#050E1D] text-slate-100 flex flex-col pb-20">
+      <header className="sticky top-0 z-30 bg-[#050E1D]/85 backdrop-blur-xl border-b border-slate-800/80 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <img src="/logo.jpg" alt="شعار طقس اليمن" className="w-10 h-10 rounded-xl object-cover border border-amber-400/30 shadow-lg" />
+          <div>
+            <h1 className="text-base font-extrabold text-white leading-tight">طقس اليمن</h1>
+            <p className="text-[11px] text-sky-400">الرادار المباشر وتوقعات النماذج</p>
+          </div>
+        </div>
+        <form onSubmit={handleSearch} className="flex-1 max-w-xs">
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث عن مدينة (الرياض، صنعاء، عدن، دبي...)"
-            className="w-full bg-transparent text-sm text-white placeholder-slate-400 focus:outline-none"
+            placeholder="ابحث عن مدينة..."
+            className="w-full bg-slate-900/90 border border-slate-700/70 rounded-full px-3.5 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
           />
-        </div>
-      </form>
+        </form>
+      </header>
 
-      <aside className="fixed top-4 right-4 z-30 w-80 max-h-[calc(100vh-120px)] overflow-y-auto bg-slate-900/80 backdrop-blur-xl border border-slate-700/60 rounded-3xl p-4 shadow-2xl flex flex-col gap-3">
-        <div className="flex items-center justify-between border-b border-slate-700/60 pb-2">
-          <div>
-            <h1 className="text-lg font-bold text-sky-400">Windy ECMWF</h1>
-            <p className="text-xs text-slate-300">نموذج الطقس العالمي المتقدم</p>
+      {tab === "home" && (
+        <main className="max-w-3xl w-full mx-auto p-4 space-y-4">
+          <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-[#0B1B36] to-slate-900 border border-sky-500/20 p-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-xs text-amber-300 font-semibold">{selectedCity.region}</span>
+                <h2 className="text-2xl font-black mt-0.5">{selectedCity.name}</h2>
+                <p className="text-sm text-slate-300 mt-1">{wInfo.icon} {wInfo.text}</p>
+              </div>
+              <div className="text-left">
+                <div className="text-5xl font-black text-sky-300">{current ? `${current.temp}°` : "--"}</div>
+                <div className="text-[11px] text-slate-400 mt-1">مباشر • Open-Meteo</div>
+              </div>
+            </div>
+            <div className="grid grid-cols-4 gap-2 mt-5 text-center">
+              <div className="bg-slate-950/60 rounded-2xl p-2.5 border border-slate-800/80">
+                <div className="text-[11px] text-slate-400">الرياح</div>
+                <div className="text-sm font-bold text-white mt-0.5">{current ? `${current.wind} كم/س` : "--"}</div>
+              </div>
+              <div className="bg-slate-950/60 rounded-2xl p-2.5 border border-slate-800/80">
+                <div className="text-[11px] text-slate-400">الرطوبة</div>
+                <div className="text-sm font-bold text-white mt-0.5">{current ? `${current.humidity}%` : "--"}</div>
+              </div>
+              <div className="bg-slate-950/60 rounded-2xl p-2.5 border border-slate-800/80">
+                <div className="text-[11px] text-slate-400">الضغط</div>
+                <div className="text-sm font-bold text-white mt-0.5">{current ? `${current.pressure}` : "--"}</div>
+              </div>
+              <div className="bg-slate-950/60 rounded-2xl p-2.5 border border-slate-800/80">
+                <div className="text-[11px] text-slate-400">الأمطار</div>
+                <div className="text-sm font-bold text-sky-300 mt-0.5">{current ? `${current.rain} مم` : "--"}</div>
+              </div>
+            </div>
+          </section>
+
+          <section className="grid grid-cols-2 gap-3">
+            <button onClick={() => setTab("radar")} className="rounded-[22px] bg-gradient-to-br from-sky-500/20 to-slate-900 border border-sky-400/30 p-4 text-right hover:border-sky-400 transition">
+              <div className="text-2xl mb-1">📡</div>
+              <div className="font-bold text-sm">خريطة الرادار الحية</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">الرياح والسحب والبروق عبر WebGL</div>
+            </button>
+            <button onClick={() => setTab("models")} className="rounded-[22px] bg-gradient-to-br from-amber-500/20 to-slate-900 border border-amber-400/30 p-4 text-right hover:border-amber-400 transition">
+              <div className="text-2xl mb-1">📊</div>
+              <div className="font-bold text-sm">مقارنة النماذج</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">ECMWF و GFS و ICON</div>
+            </button>
+          </section>
+
+          <section>
+            <h3 className="text-sm font-bold text-slate-300 mb-2.5">المدن اليمنية</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {YEMEN_CITIES.map((city) => {
+                const cw = cityData[city.name];
+                const active = selectedCity.name === city.name;
+                return (
+                  <button
+                    key={city.name}
+                    onClick={() => setSelectedCity(city)}
+                    className={`rounded-2xl p-3 text-right border transition ${
+                      active ? "bg-sky-500/20 border-sky-400" : "bg-slate-900/70 border-slate-800 hover:border-slate-700"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-sm">{city.name}</span>
+                      <span className="text-base">{weatherLabel(cw?.code ?? 0).icon}</span>
+                    </div>
+                    <div className="text-lg font-black text-sky-300 mt-1">{cw ? `${cw.temp}°` : "--"}</div>
+                    <div className="text-[10px] text-slate-400">{city.region}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </main>
+      )}
+
+      {tab === "radar" && (
+        <main className="flex-1 w-full h-[calc(100vh-124px)]">
+          <iframe
+            src="/map.html"
+            title="خريطة رادار طقس اليمن"
+            className="w-full h-full border-0"
+            allow="geolocation"
+          />
+        </main>
+      )}
+
+      {tab === "models" && (
+        <main className="max-w-3xl w-full mx-auto p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold">مقارنة النماذج العالمية — {selectedCity.name}</h2>
+            <span className="text-xs text-slate-400">{loading ? "جاري التحديث..." : "محدث الآن"}</span>
           </div>
-          <span className="text-xs bg-sky-500/20 text-sky-300 border border-sky-500/40 px-2.5 py-1 rounded-full">
-            حي مباشر
-          </span>
-        </div>
-      <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 text-xs grid grid-cols-2 gap-2"><div className="col-span-2 text-sky-300 font-semibold flex justify-between"><span>إحداثيات المؤسر:</span><span dir="ltr">{coords.lat.toFixed(2)}°N, {coords.lon.toFixed(2)}°E</span></div><div>🌡️ الحرارة: <strong>{weatherData.temp} °م</strong></div><div>💨 الرياح: <strong>{weatherData.wind} م/ث</strong></div><div>🌀 الضغط: <strong>{weatherData.pressure} hPa</strong></div><div>🌧 الأمطار: <strong>{weatherData.rain} مم</strong></div><div>☁️ الغايوم: <strong>{weatherData.clouds} %</strong></div><div>⚡ CAPE: <strong>{weatherData.cape} J/kg</strong></div></div><div className="grid grid-cols-2 gap-2">{WEATHER_LAYERS.map((l)=>(<button key={l.id} onClick={()=>setActiveLayer(l.id)} className={"flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium cursor-pointer border "+(activeLayer===l.id?"bg-sky-500/25 border-sky-400 text-white":"bg-slate-800/60 border-slate-700/50 text-slate-300 hover:bg-slate-800")}><span>{l.icon} {l.name}</span><span className="text-[10px] text-slate-400">{l.unit}</span></button>))}</div></aside><div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w[90%] max-w-xl text-xs bg-slate-900/85 backdrop-blur-xl border border-slate-700/60 rounded-2xl px-4 py-2.5 shadow-2xl"><div className="flex items-center justify-between mb-1.5"><button onClick={()=>setIsPlaying(!isPlaying)} className="w-8 h-8 rounded-full bg-sky-500 text-slate-950 font-bold cursor-pointer">{isPlaying?"⏸":"▆"}</button><span className="font-bold">التوقعات الزمنية (+{forecastHour}س) - {activeLayerObj["name"]}</span><div className="flex gap-1">{[0,6,12,18,24].map((h)=>(<button key={h} onClick={()=>setForecastHour(h)} className={"px-2 py-1 rounded cursor-pointer "+(forecastHour===h?"bg-sky-500 text-slate-950 font-bold":"bg-slate-800")}>{h===0?"الآن":"+"+h+"س"}</button>))}</div></div><input type="range" min={0} max={24} value={forecastHour} onChange={(e)=>setForecastHour(Number(e.target.value))} className="w-full accent-sky-400 cursor-pointer"/></div></div>);}
+          <div className="space-y-2.5">
+            {models.map((m) => (
+              <div key={m.model} className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 flex items-center justify-between">
+                <div>
+                  <div className="font-bold text-sm text-sky-300">{m.label}</div>
+                  <div className="text-xs text-slate-400 mt-1">الضغط: {m.pressure} hPa • الأمطار: {m.rain} مم</div>
+                </div>
+                <div className="text-left">
+                  <div className="text-xl font-black">{m.temp.toFixed(1)}°</div>
+                  <div className="text-xs text-slate-300">💨 {m.wind.toFixed(1)} كم/س</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </main>
+      )}
+
+      <nav className="fixed bottom-0 inset-x-0 z-40 bg-[#050E1D]/95 backdrop-blur-xl border-t border-slate-800 px-6 py-2 flex justify-around">
+        <button onClick={() => setTab("home")} className={`flex flex-col items-center text-xs ${tab === "home" ? "text-sky-400 font-bold" : "text-slate-400"}`}>
+          <span className="text-lg">🏠</span>
+          <span>الرئيسية</span>
+        </button>
+        <button onClick={() => setTab("radar")} className={`flex flex-col items-center text-xs ${tab === "radar" ? "text-sky-400 font-bold" : "text-slate-400"}`}>
+          <span className="text-lg">📡</span>
+          <span>الرادار</span>
+        </button>
+        <button onClick={() => setTab("models")} className={`flex flex-col items-center text-xs ${tab === "models" ? "text-sky-400 font-bold" : "text-slate-400"}`}>
+          <span className="text-lg">📊</span>
+          <span>النماذج</span>
+        </button>
+      </nav>
+    </div>
+  );
+}

@@ -1,0 +1,2299 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>سما حضرموت العالمية | رادار وخريطة الطقس العالمية</title>
+
+    <!-- CDN -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <!-- FontAwesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" />
+
+    <!-- MapLibre GL JS (Primary WebGL Engine) -->
+    <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+
+    <!-- Leaflet (Automatic Canvas 2D Fallback) -->
+    <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Google Fonts: Cairo & Tajawal -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&family=Tajawal:wght@300;400;700&display=swap" rel="stylesheet" />
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Cairo', 'Tajawal', 'sans-serif'],
+                        mono: ['Cairo', 'monospace']
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #060911;
+            font-family: 'Cairo', 'Tajawal', sans-serif;
+            color: #ffffff;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            background: #060911;
+        }
+
+        .leaflet-control-zoom,
+        .leaflet-control-attribution,
+        .maplibregl-ctrl-attrib {
+            display: none !important;
+        }
+
+        .glass-panel {
+            background: rgba(11, 19, 36, 0.86);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        }
+
+        .glass-button {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-button:hover {
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        .glass-button:active, .glass-button.active {
+            background: rgba(56, 189, 248, 0.25);
+            border-color: #38BDF8;
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.35);
+        }
+
+        #layersModal {
+            transition: opacity 0.28s cubic-bezier(0.32, 0.72, 0, 1), visibility 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+        }
+
+        #layersModal.modal-hidden {
+            opacity: 0;
+            pointer-events: none;
+            visibility: hidden;
+        }
+
+        #layersModal .sheet-container {
+            transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+            transform: translateY(0);
+            will-change: transform;
+        }
+
+        #layersModal.modal-hidden .sheet-container {
+            transform: translateY(105%);
+        }
+
+        .visual-layer-card {
+            transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+        }
+
+        .visual-layer-card.active-layer-card {
+            border-color: #38BDF8 !important;
+            background: rgba(14, 116, 144, 0.28);
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.28);
+        }
+
+        .hover-probe {
+            position: absolute;
+            z-index: 950;
+            pointer-events: none;
+            background: rgba(11, 19, 36, 0.9);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 10px;
+            padding: 5px 10px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #f8fafc;
+            white-space: nowrap;
+            display: none;
+            transform: translate(14px, -50%);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        }
+
+        .data-card {
+            position: absolute;
+            bottom: 122px;
+            right: 12px;
+            width: 255px;
+            z-index: 35;
+            padding: 15px 18px;
+            display: none;
+        }
+
+        .data-card h3 {
+            margin: 0 0 10px 0;
+            font-size: 1rem;
+            font-weight: 800;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .data-close {
+            cursor: pointer;
+            font-size: 0.95rem;
+            opacity: 0.75;
+        }
+
+        .data-close:hover {
+            opacity: 1;
+        }
+
+        .data-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 7px;
+            font-size: 0.85rem;
+            color: #cbd5e1;
+        }
+
+        .data-value {
+            color: #ffffff;
+            font-weight: 700;
+        }
+
+        .legend-bar {
+            width: 100%;
+            height: 16px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 8px;
+            box-sizing: border-box;
+            font-size: 10px;
+            font-weight: 700;
+            color: #ffffff;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            direction: ltr;
+        }
+
+        .maplibregl-marker,
+        .leaflet-marker-pane {
+            z-index: 700 !important;
+        }
+
+        .ar-label {
+            z-index: 700 !important;
+            pointer-events: none;
+            text-align: center;
+            font-family: 'Cairo', 'Tajawal', sans-serif;
+            color: #ffffff;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.9);
+            white-space: nowrap;
+            user-select: none;
+        }
+
+        .ar-label.tier-country { font-size: 13px; font-weight: 800; color: #f8fafc; }
+        .ar-label.tier-city { font-size: 12px; font-weight: 700; color: #ffffff; }
+        .ar-label.tier-town { font-size: 11px; font-weight: 600; color: #e2e8f0; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="text-white relative font-sans overflow-hidden">
+    <div id="map"></div>
+
+    <!-- TOP BAR -->
+    <header class="absolute top-0 left-0 right-0 z-30 p-2.5 flex flex-col gap-2 pointer-events-none">
+        <div class="glass-panel rounded-2xl p-2 flex items-center justify-between gap-2 shadow-2xl pointer-events-auto">
+            <div class="flex items-center gap-2 min-w-0">
+                <div class="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-tr from-sky-600 via-indigo-600 to-amber-500 p-0.5 flex items-center justify-center shadow-lg">
+                    <div class="w-full h-full bg-slate-950/90 rounded-[10px] flex items-center justify-center">
+                        <i class="fa-solid fa-earth-americas text-sky-400 text-base"></i>
+                    </div>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-[13px] font-extrabold tracking-wide text-white leading-tight truncate">خريطة أجواء حضرموت</h1>
+                    <div class="text-[9px] text-slate-400 truncate" id="status-badge">0$ Ops • 60 FPS • WebGL</div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button class="glass-button w-8 h-8 rounded-xl flex items-center justify-center text-slate-200 hover:text-white" id="searchBtn" title="بحث عن مدينة أو منطقة" type="button">
+                    <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                </button>
+                <button class="glass-button w-8 h-8 rounded-xl flex items-center justify-center text-sky-400 border-sky-400/50 bg-sky-500/20" id="layersBtn" onclick="toggleLayersModal(true)" title="طبقات الطقس" type="button">
+                    <i class="fa-solid fa-layer-group text-xs"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-2 flex flex-col gap-2 shadow-2xl border-sky-500/30 hidden pointer-events-auto" id="searchOverlay">
+            <div class="flex items-center gap-2 bg-slate-900/80 px-3 py-1.5 rounded-xl border border-slate-700/60">
+                <i class="fa-solid fa-search text-sky-400 text-xs"></i>
+                <input class="bg-transparent text-xs text-white placeholder-slate-400 focus:outline-none w-full text-right font-sans" id="city-search" placeholder="ابحث عن مدينة أو قرية أو منطقة..." type="text" />
+                <button class="text-slate-400 hover:text-white text-xs px-1" id="closeSearch" type="button">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- FLOATING LEFT CONTROLS -->
+    <aside class="absolute top-20 left-2.5 z-20 flex flex-col gap-1.5 pointer-events-none">
+        <button class="glass-button w-9 h-9 rounded-xl flex items-center justify-center text-amber-300 shadow-xl pointer-events-auto" id="resetWorldBtn" title="إعادة الضبط" type="button">
+            <i class="fa-solid fa-globe text-sm"></i>
+        </button>
+        <button class="glass-button w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-xl pointer-events-auto" id="zoomInBtn" title="تكبير" type="button">
+            <i class="fa-solid fa-plus text-xs"></i>
+        </button>
+        <button class="glass-button w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-xl pointer-events-auto" id="zoomOutBtn" title="تصغير" type="button">
+            <i class="fa-solid fa-minus text-xs"></i>
+        </button>
+        <button class="glass-button w-9 h-9 rounded-xl flex items-center justify-center text-sky-400 shadow-xl pointer-events-auto" id="locateMeBtn" title="موقعي الحالي" type="button">
+            <i class="fa-solid fa-location-crosshairs text-sm"></i>
+        </button>
+    </aside>
+
+    <div class="hover-probe" id="hover-probe"></div>
+
+    <div class="overlay data-card glass-panel rounded-2xl" id="data-card">
+        <h3>
+            <span id="location-name">الموقع المختار</span>
+            <span class="data-close" id="data-close">✕</span>
+        </h3>
+        <div class="data-row"><span>الحرارة:</span> <span class="data-value" id="val-temp">--</span></div>
+        <div class="data-row"><span>الرياح:</span> <span class="data-value" id="val-wind">--</span></div>
+        <div class="data-row"><span>الضغط:</span> <span class="data-value" id="val-press">--</span></div>
+        <div class="data-row"><span>الأمطار:</span> <span class="data-value" id="val-rain">--</span></div>
+        <div class="data-row"><span>الرطوبة:</span> <span class="data-value" id="val-hum">--</span></div>
+        <div class="data-row"><span>هبات الرياح:</span> <span class="data-value" id="val-gust">--</span></div>
+    </div>
+
+    <!-- BOTTOM BAR -->
+    <footer class="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex flex-col gap-1.5 pointer-events-none">
+        <div class="flex items-center justify-between px-3 py-1.5 rounded-xl glass-panel border border-sky-400/30 text-[10px] pointer-events-auto">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="text-slate-400 text-[9px]">الطبقة الحالية:</span>
+                <span class="font-bold text-sky-300 truncate" id="activeLayerPillText">الرياح والضغط</span>
+            </div>
+            <button class="text-sky-400 hover:text-white font-bold text-[9px] flex items-center gap-1 shrink-0 px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-400/30" onclick="toggleLayersModal(true)" type="button">
+                <span>تبديل الطبقة</span>
+            </button>
+        </div>
+
+        <div class="rounded-xl px-2.5 py-1.5 bg-gradient-to-r from-slate-950/95 via-slate-900/95 to-indigo-950/95 backdrop-blur-md border border-sky-500/40 shadow-lg flex flex-col gap-1 pointer-events-auto">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <button class="w-6 h-6 shrink-0 rounded-full bg-gradient-to-tr from-sky-500 to-cyan-400 text-slate-950 flex items-center justify-center shadow-md" id="playTimelineBtn" title="تشغيل / إيقاف" type="button">
+                        <i class="fa-solid fa-play text-[8px]" id="playIcon"></i>
+                    </button>
+                    <div class="flex items-center gap-1 min-w-0">
+                        <i class="fa-solid fa-clock text-cyan-400 text-[9px] shrink-0"></i>
+                        <span class="text-[10px] font-bold text-white truncate" id="time-label">الآن</span>
+                    </div>
+                </div>
+                <span class="text-[9px] text-slate-300 shrink-0" id="max-time-label">+48 ساعة</span>
+            </div>
+
+            <div class="timeline w-full h-1.5 bg-slate-800/90 rounded-full relative flex items-center border border-slate-700/50 cursor-pointer" id="timeline">
+                <div class="timeline-progress h-full bg-gradient-to-l from-cyan-400 via-sky-500 to-amber-400 rounded-full w-0" id="timeline-progress"></div>
+                <div class="timeline-handle w-3 h-3 rounded-full bg-white border-2 border-cyan-400 shadow-md absolute top-1/2 left-0 -translate-x-1/2 -translate-y-1/2 pointer-events-none" id="timeline-handle"></div>
+            </div>
+
+            <div class="legend-bar" id="legend-bar"></div>
+        </div>
+    </footer>
+
+    <!-- BOTTOM SHEET MODAL FOR THE 13 LAYERS -->
+    <div class="fixed inset-0 z-40 flex flex-col justify-end bg-black/60 backdrop-blur-sm modal-hidden" id="layersModal" onclick="handleBackdropClick(event)">
+        <div class="sheet-container glass-panel w-full max-h-[82vh] rounded-t-3xl border-t border-sky-400/40 shadow-2xl flex flex-col overflow-hidden relative" onclick="event.stopPropagation()">
+            <div class="flex justify-center pt-2.5 pb-1 cursor-pointer" onclick="toggleLayersModal(false)">
+                <div class="w-12 h-1.5 rounded-full bg-slate-500/80 hover:bg-sky-400 transition"></div>
+            </div>
+
+            <div class="px-4 py-2 flex items-center justify-between border-b border-slate-700/60 shrink-0">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-sky-400 text-sm"></i>
+                    <h2 class="text-xs font-extrabold text-white">طبقات الطقس</h2>
+                </div>
+                <button class="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center border border-slate-700" onclick="toggleLayersModal(false)" title="إغلاق" type="button">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                </button>
+            </div>
+
+            <div class="p-3 overflow-y-auto flex-1 grid grid-cols-2 gap-2.5 pb-6" id="mobileCardsGrid">
+                <div class="visual-layer-card active-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="wind" data-label="الرياح والضغط">
+                    <i class="fa-solid fa-wind text-sky-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">الرياح والضغط</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="live" data-label="عرض مباشر (أقمار صناعية)">
+                    <i class="fa-solid fa-satellite text-sky-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">عرض مباشر (أقمار صناعية)</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="rain" data-label="رادار الأمطار الحية">
+                    <i class="fa-solid fa-cloud-showers-heavy text-cyan-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">رادار الأمطار الحية</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="temp" data-label="درجات الحرارة">
+                    <i class="fa-solid fa-temperature-high text-rose-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">درجات الحرارة</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="clouds" data-label="السحب والغيوم">
+                    <i class="fa-solid fa-cloud text-slate-200 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">السحب والغيوم</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="waves" data-label="الأمواج والبحار">
+                    <i class="fa-solid fa-water text-cyan-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">الأمواج والبحار</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="rain_forecast" data-label="توقعات الأمطار">
+                    <i class="fa-solid fa-cloud-rain text-blue-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">توقعات الأمطار</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="rain_accum" data-label="تراكم الأمطار">
+                    <i class="fa-solid fa-droplet text-emerald-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">تراكم الأمطار</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="pressure" data-label="الضغط الجوي">
+                    <i class="fa-solid fa-gauge-high text-purple-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">الضغط الجوي</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="dust" data-label="الغبار والأتربة">
+                    <i class="fa-solid fa-smog text-amber-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">الغبار والأتربة</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="lightning" data-label="البرق والرعد">
+                    <i class="fa-solid fa-bolt text-yellow-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">البرق والرعد</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="floods" data-label="الفيضانات والسيول">
+                    <i class="fa-solid fa-triangle-exclamation text-rose-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">الفيضانات والسيول</span>
+                </div>
+                <div class="visual-layer-card cursor-pointer rounded-2xl bg-slate-900/95 border border-slate-700/70 p-3 flex flex-col items-center justify-center gap-2 text-center" data-layer="sst" data-label="حرارة سطح البحر">
+                    <i class="fa-solid fa-temperature-arrow-up text-teal-400 text-base"></i>
+                    <span class="text-[11px] font-bold text-white leading-tight">حرارة سطح البحر</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    /**
+     * Toggles the visibility of the layers bottom-sheet modal.
+     * @param {boolean} show - True to show the modal, false to hide it.
+     */
+    function toggleLayersModal(show) {
+        const modal = document.getElementById('layersModal');
+        if (!modal) return;
+        if (show) modal.classList.remove('modal-hidden');
+        else modal.classList.add('modal-hidden');
+    }
+
+    /**
+     * Closes the layers modal when clicking outside the sheet container on the backdrop.
+     * @param {MouseEvent} event - Click event from the backdrop element.
+     */
+    function handleBackdropClick(event) {
+        if (event.target === document.getElementById('layersModal')) {
+            toggleLayersModal(false);
+        }
+    }
+
+    (() => {
+        // Basemap raster tile endpoints for different weather layers and zoom tiers
+        const ARCGIS_BASEMAPS = {
+            dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+            sat: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            shaded: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',
+            terrain: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}',
+            ocean: 'https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',
+            osm: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+        };
+
+        // Legend gradients and tick marks for each of the 13 weather layers
+        const LAYER_LEGENDS = {
+            wind: { ticks: ['كم/س', '0', '10', '20', '35', '55', '80+'], grad: 'linear-gradient(90deg, #1d4ed8, #06b6d4, #22c55e, #eab308, #f97316, #dc2626, #9333ea)' },
+            temp: { ticks: ['°C', '-20', '-10', '0', '10', '20', '30', '40'], grad: 'linear-gradient(90deg, #3b82f6, #06b6d4, #22c55e, #eab308, #f97316, #dc2626)' },
+            sst: { ticks: ['°C', '10', '16', '22', '26', '30', '34'], grad: 'linear-gradient(90deg, #1e40af, #06b6d4, #f59e0b, #dc2626)' },
+            rain: { ticks: ['mm/h', '0.2', '1', '3', '7', '15', '30+'], grad: 'linear-gradient(90deg, #38bdf8, #22c55e, #eab308, #f97316, #ef4444, #d946ef)' },
+            rain_forecast: { ticks: ['mm/h', '0.2', '1', '3', '7', '15', '30+'], grad: 'linear-gradient(90deg, #3b82f6, #06b6d4, #22c55e, #eab308, #ef4444, #db2777)' },
+            rain_accum: { ticks: ['mm', '2', '10', '25', '50', '100', '200+'], grad: 'linear-gradient(90deg, #2563eb, #06b6d4, #10b981, #eab308, #f97316, #c02623)' },
+            lightning: { ticks: ['البرق', 'خفيف', 'متوسط', 'عاصف', '⚡'], grad: 'linear-gradient(90deg, #38bdf8, #eab308, #f97316, #ef4444)' },
+            clouds: { ticks: ['%', '15', '40', '65', '85', '100'], grad: 'linear-gradient(90deg, rgba(148,163,184,0.25), #94a3b8, #e2e8f0, #ffffff)' },
+            waves: { ticks: ['m', '0.5', '1', '2', '3', '4', '5+'], grad: 'linear-gradient(90deg, #0c4a6e, #06b6d4, #a855f7, #f43f5e)' },
+            pressure: { ticks: ['hPa', '995', '1005', '1013', '1022', '1032'], grad: 'linear-gradient(90deg, #9333ea, #2563eb, #10b981, #f59e0b)' },
+            dust: { ticks: ['µg/m³', '20', '50', '100', '200', '500'], grad: 'linear-gradient(90deg, #92400e, #f59e0b, #dc2626)' },
+            floods: { ticks: ['خطر', 'منخفض', 'متوسط', 'مرتفع', 'شديد'], grad: 'linear-gradient(90deg, #0ea5e9, #f59e0b, #dc2626)' },
+            live: { ticks: ['بث حي', 'NASA GIBS', 'رادار مباشر'], grad: 'linear-gradient(90deg, #0f172a, #0284c7, #22c55e, #eab308)' }
+        };
+
+        /**
+         * Updates the bottom legend bar gradient and labels for the active layer.
+         * @param {string} layerId - Active weather layer identifier.
+         */
+        function updateLegendBar(layerId) {
+            const bar = document.getElementById('legend-bar');
+            if (!bar) return;
+            const cfg = LAYER_LEGENDS[layerId] || LAYER_LEGENDS.wind;
+            bar.style.background = cfg.grad;
+            bar.innerHTML = cfg.ticks.map(t => `<span>${t}</span>`).join('');
+        }
+
+        // Preferred basemap per weather layer
+        const LAYER_BASEMAP = {
+            wind: 'shaded',
+            temp: 'shaded',
+            floods: 'shaded',
+            rain: 'dark',
+            rain_forecast: 'dark',
+            rain_accum: 'dark',
+            lightning: 'dark',
+            live: 'sat',
+            clouds: 'sat',
+            dust: 'terrain',
+            waves: 'ocean',
+            sst: 'ocean',
+            pressure: 'ocean'
+        };
+
+        // Arabic labels for countries, seas, cities, and towns with zoom thresholds
+        const ARABIC_PLACES = [
+            { name: 'اليمن', lat: 15.6, lon: 47.6, tier: 'country', minZoom: 2.0 },
+            { name: 'المملكة العربية السعودية', lat: 24.0, lon: 44.5, tier: 'country', minZoom: 2.0 },
+            { name: 'سلطنة عُمان', lat: 21.0, lon: 56.2, tier: 'country', minZoom: 2.0 },
+            { name: 'مصر', lat: 26.8, lon: 30.8, tier: 'country', minZoom: 2.0 },
+            { name: 'السودان', lat: 15.8, lon: 30.2, tier: 'country', minZoom: 2.0 },
+            { name: 'إثيوبيا', lat: 9.1, lon: 40.4, tier: 'country', minZoom: 2.0 },
+            { name: 'الصومال', lat: 5.5, lon: 46.2, tier: 'country', minZoom: 2.0 },
+            { name: 'بحر العرب', lat: 13.5, lon: 58.0, tier: 'country', minZoom: 2.0 },
+            { name: 'البحر الأحمر', lat: 20.0, lon: 38.6, tier: 'country', minZoom: 2.0 },
+            { name: 'خليج عدن', lat: 12.2, lon: 47.5, tier: 'country', minZoom: 2.0 },
+            { name: 'صنعاء', lat: 15.3694, lon: 44.1910, tier: 'city', minZoom: 5.2 },
+            { name: 'الرياض', lat: 24.7136, lon: 46.6753, tier: 'city', minZoom: 5.2 },
+            { name: 'مسقط', lat: 23.5880, lon: 58.3829, tier: 'city', minZoom: 5.2 },
+            { name: 'القاهرة', lat: 30.0444, lon: 31.2357, tier: 'city', minZoom: 5.2 },
+            { name: 'جيبوتي', lat: 11.5886, lon: 43.1456, tier: 'city', minZoom: 5.2 },
+            { name: 'الخرطوم', lat: 15.5007, lon: 32.5599, tier: 'city', minZoom: 5.2 },
+            { name: 'مقديشو', lat: 2.0469, lon: 45.3182, tier: 'city', minZoom: 5.2 },
+            { name: 'عدن', lat: 12.7855, lon: 45.0187, tier: 'city', minZoom: 6.4 },
+            { name: 'المكلا', lat: 14.5425, lon: 49.1242, tier: 'city', minZoom: 6.4 },
+            { name: 'سيئون', lat: 15.9430, lon: 48.7870, tier: 'city', minZoom: 6.4 },
+            { name: 'تعز', lat: 13.5795, lon: 44.0209, tier: 'city', minZoom: 6.4 },
+            { name: 'الحديدة', lat: 14.7979, lon: 42.9545, tier: 'city', minZoom: 6.4 },
+            { name: 'مأرب', lat: 15.4622, lon: 45.3258, tier: 'city', minZoom: 6.4 },
+            { name: 'الغيضة', lat: 16.2079, lon: 52.1760, tier: 'city', minZoom: 6.4 },
+            { name: 'عتق', lat: 14.5377, lon: 46.8319, tier: 'city', minZoom: 6.4 },
+            { name: 'سقطرى', lat: 12.6486, lon: 54.0189, tier: 'city', minZoom: 6.4 },
+            { name: 'صلالة', lat: 17.0151, lon: 54.0924, tier: 'city', minZoom: 6.4 },
+            { name: 'جدة', lat: 21.4858, lon: 39.1925, tier: 'city', minZoom: 6.4 },
+            { name: 'مكة المكرمة', lat: 21.3891, lon: 39.8579, tier: 'city', minZoom: 6.4 },
+            { name: 'أبها', lat: 18.2164, lon: 42.5053, tier: 'city', minZoom: 6.4 },
+            { name: 'دبي', lat: 25.2048, lon: 55.2708, tier: 'city', minZoom: 6.4 },
+            { name: 'أبوظبي', lat: 24.4539, lon: 54.3773, tier: 'city', minZoom: 6.4 },
+            { name: 'الدوحة', lat: 25.2854, lon: 51.5310, tier: 'city', minZoom: 6.4 },
+            { name: 'الكويت', lat: 29.3759, lon: 47.9774, tier: 'city', minZoom: 6.4 },
+            { name: 'تريم', lat: 16.0539, lon: 49.0031, tier: 'town', minZoom: 8.2 },
+            { name: 'شبام', lat: 15.9267, lon: 48.6264, tier: 'town', minZoom: 8.2 },
+            { name: 'الشحر', lat: 14.7586, lon: 49.6056, tier: 'town', minZoom: 8.2 },
+            { name: 'القطن', lat: 15.8317, lon: 48.4628, tier: 'town', minZoom: 8.2 },
+            { name: 'دوعن', lat: 15.1667, lon: 48.3167, tier: 'town', minZoom: 8.2 },
+            { name: 'بروم', lat: 14.3572, lon: 48.9833, tier: 'town', minZoom: 8.2 },
+            { name: 'الديس الشرقية', lat: 14.9089, lon: 49.9467, tier: 'town', minZoom: 8.2 },
+            { name: 'حريضة', lat: 15.5658, lon: 48.1794, tier: 'town', minZoom: 8.2 },
+            { name: 'المخا', lat: 13.3167, lon: 43.2500, tier: 'town', minZoom: 8.2 },
+            { name: 'زنجبار', lat: 13.1287, lon: 45.3807, tier: 'town', minZoom: 8.2 },
+            { name: 'إب', lat: 13.9667, lon: 44.1833, tier: 'town', minZoom: 8.2 },
+            { name: 'ذمار', lat: 14.5426, lon: 44.4051, tier: 'town', minZoom: 8.2 },
+            { name: 'صعدة', lat: 16.9402, lon: 43.7639, tier: 'town', minZoom: 8.2 },
+            { name: 'بيحان', lat: 14.7986, lon: 45.7167, tier: 'town', minZoom: 8.2 },
+            { name: 'بربرة', lat: 10.4396, lon: 45.0143, tier: 'town', minZoom: 8.2 },
+            { name: 'بوصاصو', lat: 11.2842, lon: 49.1816, tier: 'town', minZoom: 8.2 }
+        ];
+
+        /**
+         * Builds a deterministic 48-hour initial grid so rendering starts immediately before live API responses arrive.
+         * @param {number[]} lats - Latitude coordinates.
+         * @param {number[]} lons - Longitude coordinates.
+         */
+        function buildFallbackGrid(lats, lons) {
+            const data = [];
+            for (const lat of lats) {
+                for (const lon of lons) {
+                    const u = [], v = [], t = [], r = [], acc = [], c = [], p = [], k = [], wh = [], sst = [], dust = [];
+                    const cell1 = Math.exp(-(((lat - 15.55) ** 2) / 0.35 + ((lon - 48.25) ** 2) / 0.45));
+                    const cell2 = Math.exp(-(((lat - 14.55) ** 2) / 0.45 + ((lon - 44.2) ** 2) / 0.55));
+                    for (let h = 0; h < 48; h++) {
+                        const phase = h * 0.14;
+                        const wu = -5.8 + Math.cos(lat * 0.13 + phase) * 6.4;
+                        const wv = 2.8 + Math.sin(lon * 0.15 - phase) * 4.8;
+                        const spd = Math.sqrt(wu * wu + wv * wv);
+                        u.push(wu);
+                        v.push(wv);
+                        const baseTemp = 31 - Math.abs(lat - 15) * 0.45 - Math.max(0, (lat - 12)) * 0.25 + Math.sin(h * 0.26 - 1.5) * 3.2;
+                        t.push(Number(baseTemp.toFixed(1)));
+                        const stormWave = 0.65 + 0.35 * Math.sin(phase + lat * 0.7 - lon * 0.6);
+                        const rainVal = Number(((cell1 * 14.5 + cell2 * 9.5) * stormWave).toFixed(2));
+                        r.push(rainVal);
+                        const prevAcc = h === 0 ? 0 : acc[h - 1];
+                        acc.push(Number((prevAcc + rainVal * 0.5).toFixed(2)));
+                        c.push(Math.min(100, Math.round(28 + (cell1 + cell2) * 65 + Math.sin(phase + lat) * 18)));
+                        p.push(Number((1012.5 + Math.cos(lat * 0.15 + phase * 0.4) * 5).toFixed(1)));
+                        k.push(Math.round((cell1 * 1450 + cell2 * 1100) * Math.max(0.2, stormWave)));
+                        wh.push(Number((spd * 0.14).toFixed(2)));
+                        sst.push(Number((26.5 - Math.abs(lat - 12) * 0.22).toFixed(1)));
+                        dust.push(Number((spd * 8.5).toFixed(1)));
+                    }
+                    data.push({ u, v, t, r, acc, c, p, k, wh, sst, dust });
+                }
+            }
+            return { lats, lons, rows: lats.length, cols: lons.length, data };
+        }
+
+        let weatherGrid = buildFallbackGrid([-55, -30, -5, 15, 35, 55], [-160, -110, -60, -15, 25, 60, 100, 145]);
+        let regionalGrid = buildFallbackGrid(
+            [11.5, 12.8, 14.0, 14.8, 15.5, 16.2, 17.2, 19.0],
+            [42.5, 44.5, 46.5, 48.0, 48.6, 49.4, 51.0, 53.5]
+        );
+        let viewportGrid = null;
+        let viewportBounds = null;
+        let worldBorders = null;
+        let radarInfo = null;
+        let activeLayerId = 'wind';
+        let activeEngine = null;
+
+        /**
+         * Checks whether WebGL context creation is supported by the browser.
+         * @returns {boolean}
+         */
+        function supportsWebGL() {
+            try {
+                if (typeof maplibregl === 'undefined') return false;
+                const c = document.createElement('canvas');
+                const gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl');
+                return !!(gl && typeof gl.getParameter === 'function');
+            } catch {
+                return false;
+            }
+        }
+
+        /**
+         * Renders weather scalar fields, borders, storm lightning markers, and smooth wind streamlines.
+         */
+        class WeatherRenderer {
+            constructor(adapter, particleCount) {
+                this.adapter = adapter;
+                this.activeLayer = activeLayerId;
+                this.forecastHour = 0;
+                this.cssWidth = 0;
+                this.cssHeight = 0;
+                this.particles = [];
+                this.numParticles = particleCount;
+                this.destroyed = false;
+
+                const hostEl = this.adapter.getOverlayHost();
+
+                this.heatCanvas = document.createElement('canvas');
+                this.heatCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:300;';
+                hostEl.appendChild(this.heatCanvas);
+                this.gl = this.heatCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true })
+                       || this.heatCanvas.getContext('experimental-webgl', { alpha: true, premultipliedAlpha: true });
+                this.hCtx = this.gl ? null : this.heatCanvas.getContext('2d');
+                this.glReady = false;
+                if (this.gl) this.initHeatShader();
+
+                this.borderCanvas = document.createElement('canvas');
+                this.borderCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:335;';
+                hostEl.appendChild(this.borderCanvas);
+                this.bCtx = this.borderCanvas.getContext('2d');
+
+                this.canvas = document.createElement('canvas');
+                this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:350;transition:opacity 0.15s ease;';
+                hostEl.appendChild(this.canvas);
+                this.ctx = this.canvas.getContext('2d');
+                this.windTrailCanvas = document.createElement('canvas');
+                this.wtCtx = this.windTrailCanvas.getContext('2d');
+                this.isPanningOrZooming = false;
+
+                // Wind spectrum: deep indigo/violet/blue calm -> cyan/teal -> emerald/lime -> warm amber
+                this.palettes = {
+                    wind: [[0, [49, 54, 149]], [0.16, [69, 117, 180]], [0.32, [0, 180, 216]], [0.48, [34, 197, 94]], [0.64, [163, 230, 53]], [0.78, [250, 204, 21]], [0.89, [249, 115, 22]], [0.96, [239, 68, 68]], [1, [168, 85, 247]]],
+                    temp: [[0, [79, 70, 229]], [0.18, [59, 130, 246]], [0.34, [6, 182, 212]], [0.48, [16, 185, 129]], [0.62, [132, 204, 22]], [0.74, [234, 179, 8]], [0.86, [249, 115, 22]], [0.95, [220, 38, 38]], [1, [127, 29, 29]]],
+                    sst: [[0, [30, 58, 138]], [0.3, [2, 132, 199]], [0.55, [20, 184, 166]], [0.78, [245, 158, 11]], [1, [220, 38, 38]]],
+                    rain: [[0, [56, 189, 248]], [0.22, [14, 165, 233]], [0.42, [34, 197, 94]], [0.62, [234, 179, 8]], [0.8, [249, 115, 22]], [0.92, [239, 68, 68]], [1, [217, 70, 239]]],
+                    rain_forecast: [[0, [59, 130, 246]], [0.24, [6, 182, 212]], [0.46, [34, 197, 94]], [0.68, [234, 179, 8]], [0.86, [239, 68, 68]], [1, [219, 39, 119]]],
+                    rain_accum: [[0, [30, 64, 175]], [0.22, [37, 99, 235]], [0.42, [6, 182, 212]], [0.62, [16, 185, 129]], [0.78, [234, 179, 8]], [0.9, [249, 115, 22]], [1, [192, 38, 211]]],
+                    lightning: [[0, [56, 189, 248]], [0.42, [250, 204, 21]], [0.75, [249, 115, 22]], [1, [239, 68, 68]]],
+                    clouds: [[0, [148, 163, 184]], [0.5, [226, 232, 240]], [1, [255, 255, 255]]],
+                    pressure: [[0, [126, 34, 206]], [0.32, [37, 99, 235]], [0.55, [13, 148, 136]], [0.78, [234, 179, 8]], [1, [220, 38, 38]]],
+                    waves: [[0, [12, 74, 110]], [0.38, [6, 182, 212]], [0.72, [139, 92, 246]], [1, [244, 63, 94]]],
+                    dust: [[0, [120, 53, 15]], [0.45, [217, 119, 6]], [0.78, [245, 158, 11]], [1, [220, 38, 38]]],
+                    floods: [[0, [14, 165, 233]], [0.55, [245, 158, 11]], [1, [220, 38, 38]]]
+                };
+
+                this.resize();
+                const initialCount = this.getTargetParticleCount();
+                for (let i = 0; i < initialCount; i++) {
+                    this.particles.push(this.randomParticle());
+                }
+
+                this.windField = null;
+                this.fieldCols = 36;
+                this.fieldRows = 26;
+                this._lastMoveRender = 0;
+                this._rafPending = false;
+
+                if (this.adapter.onMoveStart) {
+                    this.adapter.onMoveStart(() => {
+                        this.isPanningOrZooming = true;
+                        this.canvas.style.opacity = '0';
+                        if (this.ctx) this.ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+                        if (this.wtCtx) this.wtCtx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+                    });
+                }
+
+                this.adapter.onMove(() => {
+                    if (this.gl && this.glReady) {
+                        this.drawHeatGL();
+                    }
+                    this.renderVectorOverlays();
+                    const now = performance.now();
+                    if (now - this._lastMoveRender > 80 && !this._rafPending) {
+                        this._rafPending = true;
+                        requestAnimationFrame(() => {
+                            this._rafPending = false;
+                            this._lastMoveRender = performance.now();
+                            this.buildWindField();
+                            if (!this.gl) this.renderHeatmap(true);
+                        });
+                    }
+                });
+
+                this.adapter.onMoveEnd(() => {
+                    this.isPanningOrZooming = false;
+                    this.adjustParticlePool();
+                    this.syncParticleOpacity();
+                    this.resetParticles();
+                    this.buildWindField();
+                    this.renderHeatmap(false);
+                });
+
+                this.adapter.onResize(() => {
+                    this.resize();
+                    this.adjustParticlePool();
+                    this.buildWindField();
+                    this.renderHeatmap(false);
+                });
+
+                this.animate();
+            }
+
+            /**
+             * Computes zoom-adaptive streamline particle count so both wide and zoomed-in views feel dense and balanced.
+             * @returns {number}
+             */
+            getTargetParticleCount() {
+                const z = this.adapter?.getZoom ? this.adapter.getZoom() : 5.2;
+                const zoomBoost = z >= 8.5 ? 1.45 : (z >= 6.5 ? 1.25 : 1.0);
+                return Math.min(2200, Math.max(500, Math.round(this.numParticles * zoomBoost)));
+            }
+
+            /**
+             * Synchronizes the active particle array length with the zoom-adaptive target count.
+             */
+            adjustParticlePool() {
+                const target = this.getTargetParticleCount();
+                while (this.particles.length < target) {
+                    this.particles.push(this.randomParticle());
+                }
+                if (this.particles.length > target) {
+                    this.particles.length = target;
+                }
+            }
+
+            /**
+             * Controls streamline canvas visibility and opacity based on active layer and map movement state.
+             */
+            syncParticleOpacity() {
+                if (this.isPanningOrZooming) {
+                    this.canvas.style.opacity = '0';
+                    return;
+                }
+                if (this.activeLayer === 'wind') {
+                    this.canvas.style.opacity = '0.92';
+                } else if (this.activeLayer === 'waves' || this.activeLayer === 'pressure') {
+                    this.canvas.style.opacity = '0.72';
+                } else if (this.activeLayer === 'rain' || this.activeLayer === 'rain_forecast') {
+                    this.canvas.style.opacity = '0.18';
+                } else {
+                    this.canvas.style.opacity = '0';
+                }
+            }
+
+            /**
+             * Removes overlay canvases and halts animation loop.
+             */
+            destroy() {
+                this.destroyed = true;
+                this.heatCanvas.remove();
+                this.borderCanvas.remove();
+                this.canvas.remove();
+            }
+
+            /**
+             * Switches active weather layer and updates visual overlays.
+             * @param {string} layerId
+             */
+            setLayer(layerId) {
+                this.activeLayer = layerId;
+                this.adjustParticlePool();
+                this.syncParticleOpacity();
+                this.renderHeatmap(false);
+            }
+
+            /**
+             * Updates the forecast hour index (0..47) and refreshes fields.
+             * @param {number} hr
+             */
+            setForecastHour(hr) {
+                this.forecastHour = hr;
+                this.buildWindField();
+                this.renderHeatmap(false);
+            }
+
+            /**
+             * Resizes overlay canvases to match container dimensions and device pixel ratio.
+             */
+            resize() {
+                const rect = this.canvas.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                this.cssWidth = rect.width || window.innerWidth;
+                this.cssHeight = rect.height || window.innerHeight;
+                const pw = Math.round(this.cssWidth * dpr);
+                const ph = Math.round(this.cssHeight * dpr);
+                this.canvas.width = this.windTrailCanvas.width = this.heatCanvas.width = this.borderCanvas.width = pw;
+                this.canvas.height = this.windTrailCanvas.height = this.heatCanvas.height = this.borderCanvas.height = ph;
+                this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                this.wtCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                if (this.hCtx) this.hCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                if (this.gl) this.gl.viewport(0, 0, this.heatCanvas.width, this.heatCanvas.height);
+                this.bCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            /**
+             * Clears streamline trails and respawns particles across the viewport.
+             */
+            resetParticles() {
+                if (this.ctx) this.ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+                if (this.wtCtx) this.wtCtx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+                for (let i = 0; i < this.particles.length; i++) {
+                    this.particles[i] = this.randomParticle();
+                }
+            }
+
+            /**
+             * Creates a new wind particle with randomized screen position and lifetime.
+             */
+            randomParticle() {
+                return {
+                    x: Math.random() * (this.cssWidth || 800),
+                    y: Math.random() * (this.cssHeight || 600),
+                    age: Math.floor(Math.random() * 55),
+                    life: 38 + Math.random() * 38
+                };
+            }
+
+            /**
+             * Bilinearly samples a weather grid at given longitude, latitude, and forecast hour index.
+             */
+            sampleOneGrid(grid, normLon, lat, hrIdx) {
+                const { lats, lons, rows, cols, data } = grid;
+                const clampedLat = Math.max(lats[0], Math.min(lats[rows - 1], lat));
+                const clampedLon = Math.max(lons[0], Math.min(lons[cols - 1], normLon));
+
+                const fy = ((clampedLat - lats[0]) / Math.max(0.0001, lats[rows - 1] - lats[0])) * (rows - 1);
+                const fx = ((clampedLon - lons[0]) / Math.max(0.0001, lons[cols - 1] - lons[0])) * (cols - 1);
+
+                const y0 = Math.floor(fy), y1 = Math.min(rows - 1, y0 + 1);
+                const x0 = Math.floor(fx), x1 = Math.min(cols - 1, x0 + 1);
+                const dy = fy - y0, dx = fx - x0;
+
+                const getCell = (y, x, key) => data[y * cols + x][key][hrIdx] ?? data[y * cols + x][key][0] ?? 0;
+                const bilerp = (key) => {
+                    const v00 = getCell(y0, x0, key), v10 = getCell(y0, x1, key);
+                    const v01 = getCell(y1, x0, key), v11 = getCell(y1, x1, key);
+                    return (v00 * (1 - dx) + v10 * dx) * (1 - dy) + (v01 * (1 - dx) + v11 * dx) * dy;
+                };
+
+                const u = bilerp('u');
+                const v = bilerp('v');
+                return {
+                    u, v,
+                    speed: Math.sqrt(u * u + v * v),
+                    temp: bilerp('t'),
+                    rain: bilerp('r'),
+                    accum: bilerp('acc'),
+                    clouds: bilerp('c'),
+                    press: bilerp('p'),
+                    cape: bilerp('k'),
+                    waveHeight: bilerp('wh'),
+                    sst: bilerp('sst'),
+                    dust: bilerp('dust')
+                };
+            }
+
+            /**
+             * Samples weather parameters at (lng, lat) blending high-resolution viewport, regional, and global grids.
+             */
+            sampleGrid(lng, lat) {
+                if (!weatherGrid) return null;
+                let normLon = lng;
+                while (normLon < -180) normLon += 360;
+                while (normLon > 180) normLon -= 360;
+                const hrIdx = Math.min(47, Math.max(0, Math.round(this.forecastHour)));
+
+                if (viewportGrid && viewportBounds && lat >= viewportBounds.s && lat <= viewportBounds.n && normLon >= viewportBounds.w && normLon <= viewportBounds.e) {
+                    const v = this.sampleOneGrid(viewportGrid, normLon, lat, hrIdx);
+                    const edge = Math.min(lat - viewportBounds.s, viewportBounds.n - lat, normLon - viewportBounds.w, viewportBounds.e - normLon);
+                    const pad = Math.max(0.03, (viewportBounds.n - viewportBounds.s) * 0.08);
+                    if (edge >= pad) return v;
+                    const base = (regionalGrid && lat >= 11.5 && lat <= 19.0 && normLon >= 42.5 && normLon <= 53.5)
+                        ? this.sampleOneGrid(regionalGrid, normLon, lat, hrIdx)
+                        : this.sampleOneGrid(weatherGrid, normLon, lat, hrIdx);
+                    const w = Math.max(0, Math.min(1, edge / pad));
+                    const mix = (a, b) => a * w + b * (1 - w);
+                    const u = mix(v.u, base.u), vv = mix(v.v, base.v);
+                    return {
+                        u, v: vv,
+                        speed: Math.sqrt(u * u + vv * vv),
+                        temp: mix(v.temp, base.temp),
+                        rain: mix(v.rain, base.rain),
+                        accum: mix(v.accum, base.accum),
+                        clouds: mix(v.clouds, base.clouds),
+                        press: mix(v.press, base.press),
+                        cape: mix(v.cape, base.cape),
+                        waveHeight: mix(v.waveHeight, base.waveHeight),
+                        sst: mix(v.sst, base.sst),
+                        dust: mix(v.dust, base.dust)
+                    };
+                }
+
+                if (regionalGrid && lat >= 11.5 && lat <= 19.0 && normLon >= 42.5 && normLon <= 53.5) {
+                    const r = this.sampleOneGrid(regionalGrid, normLon, lat, hrIdx);
+                    const edge = Math.min(lat - 11.5, 19.0 - lat, normLon - 42.5, 53.5 - normLon);
+                    if (edge >= 0.6) return r;
+                    const g = this.sampleOneGrid(weatherGrid, normLon, lat, hrIdx);
+                    const w = Math.max(0, Math.min(1, edge / 0.6));
+                    const mix = (a, b) => a * w + b * (1 - w);
+                    const u = mix(r.u, g.u), v = mix(r.v, g.v);
+                    return {
+                        u, v,
+                        speed: Math.sqrt(u * u + v * v),
+                        temp: mix(r.temp, g.temp),
+                        rain: mix(r.rain, g.rain),
+                        accum: mix(r.accum, g.accum),
+                        clouds: mix(r.clouds, g.clouds),
+                        press: mix(r.press, g.press),
+                        cape: mix(r.cape, g.cape),
+                        waveHeight: mix(r.waveHeight, g.waveHeight),
+                        sst: mix(r.sst, g.sst),
+                        dust: mix(r.dust, g.dust)
+                    };
+                }
+
+                return this.sampleOneGrid(weatherGrid, normLon, lat, hrIdx);
+            }
+
+            /**
+             * Interpolates RGB color from a gradient color-stop array for normalized value t in [0, 1].
+             */
+            colorFromStops(t, stops) {
+                t = Math.max(0, Math.min(1, t));
+                for (let i = 0; i < stops.length - 1; i++) {
+                    const [t0, c0] = stops[i], [t1, c1] = stops[i + 1];
+                    if (t >= t0 && t <= t1) {
+                        const f = (t - t0) / Math.max(0.0001, t1 - t0);
+                        return [
+                            Math.round(c0[0] + (c1[0] - c0[0]) * f),
+                            Math.round(c0[1] + (c1[1] - c0[1]) * f),
+                            Math.round(c0[2] + (c1[2] - c0[2]) * f)
+                        ];
+                    }
+                }
+                return stops[stops.length - 1][1];
+            }
+
+            /**
+             * Normalizes the active layer's physical metric into [0, 1].
+             */
+            computeLayerScalar(s) {
+                switch (this.activeLayer) {
+                    case 'temp':
+                        return (s.temp + 20) / 60;
+                    case 'sst':
+                        return ((s.sst ?? s.temp) - 10) / 24;
+                    case 'pressure':
+                        return (s.press - 995) / 38;
+                    case 'rain':
+                    case 'rain_forecast':
+                        return Math.min(1, s.rain / 12);
+                    case 'rain_accum':
+                        return Math.min(1, Math.pow(s.accum / 200, 0.55));
+                    case 'lightning':
+                        return Math.min(1, Math.max(0, (s.cape - 300) / 1400));
+                    case 'clouds':
+                        return Math.max(0, (s.clouds - 20) / 80);
+                    case 'waves':
+                        return Math.min(1, (s.waveHeight ?? (s.speed * 0.14)) / 5.0);
+                    case 'dust':
+                        return Math.min(1, (s.dust ?? (s.speed * 4.5)) / 400);
+                    case 'floods':
+                        return Math.min(1, s.accum / 40 + s.rain / 10);
+                    default:
+                        return Math.min(1, s.speed / 15);
+                }
+            }
+
+            /**
+             * Returns true for precipitation, lightning, and flood hazard layers where zero values should remain transparent.
+             */
+            isSparseCellLayer() {
+                return (
+                    this.activeLayer === 'rain' ||
+                    this.activeLayer === 'rain_forecast' ||
+                    this.activeLayer === 'rain_accum' ||
+                    this.activeLayer === 'lightning' ||
+                    this.activeLayer === 'floods'
+                );
+            }
+
+            /**
+             * Initializes the WebGL shader program and lookup/data textures for scalar heatmap rendering.
+             */
+            initHeatShader() {
+                const gl = this.gl;
+                const vsSrc = `
+                    attribute vec2 a_pos;
+                    void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
+                `;
+                const fsSrc = `
+                    precision highp float;
+                    uniform vec2 u_resolution;
+                    uniform float u_dpr;
+                    uniform vec2 u_center;
+                    uniform float u_worldSize;
+                    uniform sampler2D u_tex;
+                    uniform sampler2D u_lut;
+                    uniform vec2 u_texSize;
+                    uniform float u_hideZero;
+                    uniform float u_alpha;
+                    uniform vec4 u_bounds;
+
+                    const float PI = 3.141592653589793;
+
+                    vec4 cubicWeights(float v) {
+                        vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v;
+                        vec4 s = n * n * n;
+                        float x = s.x;
+                        float y = s.y - 4.0 * s.x;
+                        float z = s.z - 4.0 * s.y + 6.0 * s.x;
+                        float w = 6.0 - x - y - z;
+                        return vec4(x, y, z, w) * (1.0 / 6.0);
+                    }
+
+                    float sampleBicubic(vec2 uv) {
+                        vec2 texCoords = uv * u_texSize - 0.5;
+                        vec2 fxy = fract(texCoords);
+                        texCoords -= fxy;
+
+                        vec4 xcubic = cubicWeights(fxy.x);
+                        vec4 ycubic = cubicWeights(fxy.y);
+
+                        vec4 c = texCoords.xxyy + vec2(-0.5, 1.5).xyxy;
+                        vec4 s = vec4(xcubic.xz + xcubic.yw, ycubic.xz + ycubic.yw);
+                        vec4 offset = c + vec4(xcubic.yw, ycubic.yw) / max(s, vec4(0.0001));
+                        offset /= u_texSize.xxyy;
+
+                        float sx = s.x / max(s.x + s.y, 0.0001);
+                        float sy = s.z / max(s.z + s.w, 0.0001);
+
+                        float sample0 = texture2D(u_tex, clamp(offset.xz, vec2(0.0), vec2(1.0))).r;
+                        float sample1 = texture2D(u_tex, clamp(offset.yz, vec2(0.0), vec2(1.0))).r;
+                        float sample2 = texture2D(u_tex, clamp(offset.xw, vec2(0.0), vec2(1.0))).r;
+                        float sample3 = texture2D(u_tex, clamp(offset.yw, vec2(0.0), vec2(1.0))).r;
+
+                        return mix(mix(sample3, sample2, sx), mix(sample1, sample0, sx), sy);
+                    }
+
+                    void main() {
+                        float cx = (u_center.x + 180.0) / 360.0;
+                        float sinC = clamp(sin(radians(u_center.y)), -0.9999, 0.9999);
+                        float cy = 0.5 - log((1.0 + sinC) / (1.0 - sinC)) / (4.0 * PI);
+
+                        vec2 px = gl_FragCoord.xy / u_dpr;
+                        float dx = (px.x - u_resolution.x * 0.5) / u_worldSize;
+                        float dy = ((u_resolution.y - px.y) - u_resolution.y * 0.5) / u_worldSize;
+
+                        float mx = fract(cx + dx);
+                        float my = clamp(cy + dy, 0.0005, 0.9995);
+
+                        float lon = mx * 360.0 - 180.0;
+                        float n = PI * (1.0 - 2.0 * my);
+                        float sinhN = 0.5 * (exp(n) - exp(-n));
+                        float lat = degrees(atan(sinhN));
+
+                        float u = (lon - u_bounds.x) / max(0.0001, (u_bounds.z - u_bounds.x));
+                        float v = (lat - u_bounds.y) / max(0.0001, (u_bounds.w - u_bounds.y));
+                        if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) discard;
+
+                        float val = sampleBicubic(vec2(u, v));
+                        float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.0035;
+                        float valDithered = clamp(val + dither, 0.002, 0.998);
+                        float alphaMask = u_hideZero > 0.5 ? smoothstep(0.025, 0.22, val) : 1.0;
+                        float a = alphaMask * u_alpha;
+                        if (a <= 0.006) discard;
+
+                        vec3 rgb = texture2D(u_lut, vec2(valDithered, 0.5)).rgb;
+                        gl_FragColor = vec4(rgb * a, a);
+                    }
+                `;
+
+                const compile = (type, src) => {
+                    const sh = gl.createShader(type);
+                    gl.shaderSource(sh, src);
+                    gl.compileShader(sh);
+                    return sh;
+                };
+                const prog = gl.createProgram();
+                gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+                gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+                gl.linkProgram(prog);
+                gl.useProgram(prog);
+
+                const buf = gl.createBuffer();
+                gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+                const loc = gl.getAttribLocation(prog, 'a_pos');
+                gl.enableVertexAttribArray(loc);
+                gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+                const tex = gl.createTexture();
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, tex);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+                const lutTex = gl.createTexture();
+                gl.activeTexture(gl.TEXTURE1);
+                gl.bindTexture(gl.TEXTURE_2D, lutTex);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+                gl.enable(gl.BLEND);
+                gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+                this.glProg = prog;
+                this.glTex = tex;
+                this.glLutTex = lutTex;
+                this.glLutLayer = null;
+                this.glTexW = 224;
+                this.glTexH = 168;
+                this.lastTexBounds = [-180, -65, 180, 72];
+                this.glReady = true;
+            }
+
+            /**
+             * Uploads a 256-entry color lookup texture for the specified weather layer.
+             */
+            uploadLutTexture(layerId) {
+                if (!this.gl || !this.glReady || this.glLutLayer === layerId) return;
+                const gl = this.gl;
+                const stops = this.palettes[layerId] || this.palettes.wind;
+                const lut = new Uint8Array(256 * 4);
+                for (let i = 0; i < 256; i++) {
+                    const [r, g, b] = this.colorFromStops(i / 255, stops);
+                    lut[i * 4] = r;
+                    lut[i * 4 + 1] = g;
+                    lut[i * 4 + 2] = b;
+                    lut[i * 4 + 3] = 255;
+                }
+                gl.activeTexture(gl.TEXTURE1);
+                gl.bindTexture(gl.TEXTURE_2D, this.glLutTex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lut);
+                this.glLutLayer = layerId;
+            }
+
+            /**
+             * Samples scalar layer intensity across the target geo bounds and uploads to WebGL texture.
+             */
+            uploadHeatTexture() {
+                if (!this.gl || !this.glReady || !weatherGrid) return;
+                const gl = this.gl;
+                const W = this.glTexW, H = this.glTexH;
+                const zoom = this.adapter.getZoom();
+
+                let west = -180, south = -65, east = 180, north = 72;
+                if (zoom >= 6.2 && this.adapter.getBoundsBox) {
+                    const b = this.adapter.getBoundsBox();
+                    const latPad = Math.max(0.15, (b.n - b.s) * 0.15);
+                    const lonPad = Math.max(0.15, (b.e - b.w) * 0.15);
+                    west = Math.max(-180, b.w - lonPad);
+                    east = Math.min(180, b.e + lonPad);
+                    south = Math.max(-75, b.s - latPad);
+                    north = Math.min(75, b.n + latPad);
+                }
+                this.lastTexBounds = [west, south, east, north];
+
+                const bytes = new Uint8Array(W * H * 4);
+                for (let y = 0; y < H; y++) {
+                    const lat = south + (y / (H - 1)) * (north - south);
+                    for (let x = 0; x < W; x++) {
+                        const lon = west + (x / (W - 1)) * (east - west);
+                        const s = this.sampleGrid(lon, lat);
+                        const val = s ? Math.max(0, Math.min(1, this.computeLayerScalar(s))) : 0;
+                        const b = Math.round(val * 255);
+                        const idx = (y * W + x) * 4;
+                        bytes[idx] = b;
+                        bytes[idx + 1] = b;
+                        bytes[idx + 2] = b;
+                        bytes[idx + 3] = 255;
+                    }
+                }
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, this.glTex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+                this.uploadLutTexture(this.activeLayer);
+            }
+
+            /**
+             * Executes the WebGL fragment shader pass to draw the weather heatmap layer.
+             */
+            drawHeatGL() {
+                if (!this.gl || !this.glReady || !weatherGrid) return;
+                const gl = this.gl;
+                gl.clearColor(0, 0, 0, 0);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                if (this.activeLayer === 'live') return;
+
+                this.uploadLutTexture(this.activeLayer);
+
+                const zoom = this.adapter.getZoom();
+                const center = this.adapter.getCenter();
+                const dpr = window.devicePixelRatio || 1;
+                const worldSize = this.adapter.getTileWorldSize() * Math.pow(2, zoom);
+                const hideZero = this.isSparseCellLayer() || this.activeLayer === 'clouds';
+
+                this.heatCanvas.style.mixBlendMode = 'normal';
+                this.heatCanvas.style.opacity = '1';
+                const alpha = hideZero ? 0.72 : (this.activeLayer === 'wind' ? 0.74 : (this.activeLayer === 'temp' ? 0.72 : 0.66));
+
+                const prog = this.glProg;
+                gl.useProgram(prog);
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, this.glTex);
+                gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
+
+                gl.activeTexture(gl.TEXTURE1);
+                gl.bindTexture(gl.TEXTURE_2D, this.glLutTex);
+                gl.uniform1i(gl.getUniformLocation(prog, 'u_lut'), 1);
+
+                gl.uniform2f(gl.getUniformLocation(prog, 'u_resolution'), this.cssWidth, this.cssHeight);
+                gl.uniform1f(gl.getUniformLocation(prog, 'u_dpr'), dpr);
+                gl.uniform2f(gl.getUniformLocation(prog, 'u_center'), center.lng, center.lat);
+                gl.uniform1f(gl.getUniformLocation(prog, 'u_worldSize'), worldSize);
+                gl.uniform2f(gl.getUniformLocation(prog, 'u_texSize'), this.glTexW, this.glTexH);
+                gl.uniform1f(gl.getUniformLocation(prog, 'u_hideZero'), hideZero ? 1.0 : 0.0);
+                gl.uniform1f(gl.getUniformLocation(prog, 'u_alpha'), alpha);
+                const tb = this.lastTexBounds || [-180, -65, 180, 72];
+                gl.uniform4f(gl.getUniformLocation(prog, 'u_bounds'), tb[0], tb[1], tb[2], tb[3]);
+
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            }
+
+            /**
+             * Renders country borders and storm lightning bolts over the scalar heatmap.
+             */
+            renderVectorOverlays() {
+                this.renderBorders();
+                if (this.activeLayer === 'pressure' || this.activeLayer === 'wind') {
+                    this.renderIsobars(this.activeLayer === 'pressure' ? 0.72 : 0.26);
+                }
+                if (this.activeLayer === 'lightning' || this.activeLayer === 'rain' || this.activeLayer === 'rain_forecast') {
+                    this.renderLightningBolts();
+                }
+            }
+
+            renderIsobars(opacity = 0.65) {
+                if (!weatherGrid || !this.cssWidth || !this.cssHeight) return;
+                const cols = 28, rows = 20;
+                const field = new Float32Array(cols * rows);
+                const cellW = this.cssWidth / (cols - 1);
+                const cellH = this.cssHeight / (rows - 1);
+                let minP = 9999, maxP = 0, minPt = null, maxPt = null;
+
+                for (let r = 0; r < rows; r++) {
+                    const y = r * cellH;
+                    const lat = this.adapter.pointToLatLng(0, y).lat;
+                    for (let c = 0; c < cols; c++) {
+                        const x = c * cellW;
+                        const lng = this.adapter.pointToLatLng(x, 0).lng;
+                        const s = this.sampleGrid(lng, lat);
+                        const p = s ? s.press : 1013;
+                        field[r * cols + c] = p;
+                        if (p < minP) { minP = p; minPt = { x, y, p }; }
+                        if (p > maxP) { maxP = p; maxPt = { x, y, p }; }
+                    }
+                }
+
+                this.bCtx.save();
+                this.bCtx.strokeStyle = `rgba(255, 255, 255, ${opacity})`;
+                this.bCtx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, opacity + 0.2)})`;
+                this.bCtx.lineWidth = opacity > 0.5 ? 1.15 : 0.8;
+                this.bCtx.font = '700 10px Cairo, sans-serif';
+                this.bCtx.textAlign = 'center';
+
+                const startIso = Math.floor(minP / 4) * 4;
+                const endIso = Math.ceil(maxP / 4) * 4;
+                const labeled = new Set();
+
+                for (let iso = startIso; iso <= endIso; iso += 4) {
+                    this.bCtx.beginPath();
+                    for (let r = 0; r < rows - 1; r++) {
+                        for (let c = 0; c < cols - 1; c++) {
+                            const v0 = field[r * cols + c];
+                            const v1 = field[r * cols + c + 1];
+                            const v2 = field[(r + 1) * cols + c + 1];
+                            const v3 = field[(r + 1) * cols + c];
+                            const mask = (v0 >= iso ? 8 : 0) | (v1 >= iso ? 4 : 0) | (v2 >= iso ? 2 : 0) | (v3 >= iso ? 1 : 0);
+                            if (mask === 0 || mask === 15) continue;
+
+                            const x0 = c * cellW, y0 = r * cellH;
+                            const lerpPt = (va, vb, xa, ya, xb, yb) => {
+                                const t = (iso - va) / ((vb - va) || 0.0001);
+                                return [xa + (xb - xa) * t, ya + (yb - ya) * t];
+                            };
+                            const top = lerpPt(v0, v1, x0, y0, x0 + cellW, y0);
+                            const right = lerpPt(v1, v2, x0 + cellW, y0, x0 + cellW, y0 + cellH);
+                            const bottom = lerpPt(v3, v2, x0, y0 + cellH, x0 + cellW, y0 + cellH);
+                            const left = lerpPt(v0, v3, x0, y0, x0, y0 + cellH);
+
+                            const segs = [];
+                            if (mask === 1 || mask === 14) segs.push([left, bottom]);
+                            else if (mask === 2 || mask === 13) segs.push([bottom, right]);
+                            else if (mask === 3 || mask === 12) segs.push([left, right]);
+                            else if (mask === 4 || mask === 11) segs.push([top, right]);
+                            else if (mask === 5) { segs.push([left, top], [bottom, right]); }
+                            else if (mask === 6 || mask === 9) segs.push([top, bottom]);
+                            else if (mask === 7 || mask === 8) segs.push([left, top]);
+                            else if (mask === 10) { segs.push([left, bottom], [top, right]); }
+
+                            for (const [a, b] of segs) {
+                                this.bCtx.moveTo(a[0], a[1]);
+                                this.bCtx.lineTo(b[0], b[1]);
+                                if (opacity > 0.5 && !labeled.has(iso) && a[0] > 60 && a[0] < this.cssWidth - 60 && a[1] > 80 && a[1] < this.cssHeight - 110) {
+                                    labeled.add(iso);
+                                    this.bCtx.fillText(String(iso), (a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5 - 3);
+                                }
+                            }
+                        }
+                    }
+                    this.bCtx.stroke();
+                }
+
+                if (opacity > 0.5) {
+                    this.bCtx.font = '900 16px Cairo, sans-serif';
+                    if (maxPt && maxP - minP > 4) {
+                        this.bCtx.fillStyle = '#60a5fa';
+                        this.bCtx.fillText('H', maxPt.x, maxPt.y);
+                    }
+                    if (minPt && maxP - minP > 4) {
+                        this.bCtx.fillStyle = '#f87171';
+                        this.bCtx.fillText('L', minPt.x, minPt.y);
+                    }
+                }
+                this.bCtx.restore();
+            }
+
+            /**
+             * Renders the heatmap via WebGL when available or falls back to Canvas 2D pixel interpolation.
+             */
+            renderHeatmap(isMoving = false) {
+                if (this.destroyed || !weatherGrid || !this.cssWidth || !this.cssHeight) return;
+                if (this.gl && this.glReady) {
+                    if (!isMoving) this.uploadHeatTexture();
+                    this.drawHeatGL();
+                    this.renderVectorOverlays();
+                    return;
+                }
+                this.hCtx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+                if (this.activeLayer === 'live') return;
+
+                const hideZero = this.isSparseCellLayer() || this.activeLayer === 'clouds';
+                this.heatCanvas.style.mixBlendMode = 'normal';
+                this.heatCanvas.style.opacity = hideZero ? '0.64' : '0.56';
+
+                const scale = isMoving ? 6 : 4;
+                const sw = Math.max(1, Math.floor(this.cssWidth / scale));
+                const sh = Math.max(1, Math.floor(this.cssHeight / scale));
+                const off = document.createElement('canvas');
+                off.width = sw;
+                off.height = sh;
+                const oCtx = off.getContext('2d');
+                const img = oCtx.createImageData(sw, sh);
+                const px = img.data;
+
+                const rowLats = new Float32Array(sh);
+                const colLngs = new Float32Array(sw);
+                for (let y = 0; y < sh; y++) rowLats[y] = this.adapter.pointToLatLng(0, y * scale).lat;
+                for (let x = 0; x < sw; x++) colLngs[x] = this.adapter.pointToLatLng(x * scale, 0).lng;
+
+                const stops = this.palettes[this.activeLayer] || this.palettes.wind;
+
+                for (let y = 0; y < sh; y++) {
+                    const lat = rowLats[y];
+                    for (let x = 0; x < sw; x++) {
+                        const s = this.sampleGrid(colLngs[x], lat);
+                        const idx = (y * sw + x) * 4;
+                        if (!s) { px[idx + 3] = 0; continue; }
+
+                        const t = this.computeLayerScalar(s);
+                        const alphaF = hideZero ? Math.min(1, Math.max(0, (t - 0.04) / 0.22)) : 1;
+                        if (alphaF <= 0.01) { px[idx + 3] = 0; continue; }
+
+                        const [r, g, b] = this.colorFromStops(t, stops);
+                        px[idx] = r;
+                        px[idx + 1] = g;
+                        px[idx + 2] = b;
+                        px[idx + 3] = Math.round(alphaF * 185);
+                    }
+                }
+
+                oCtx.putImageData(img, 0, 0);
+                this.hCtx.save();
+                this.hCtx.imageSmoothingEnabled = true;
+                this.hCtx.imageSmoothingQuality = 'high';
+                this.hCtx.drawImage(off, 0, 0, this.cssWidth, this.cssHeight);
+                this.hCtx.restore();
+                this.renderVectorOverlays();
+            }
+
+            /**
+             * Draws lightning bolt symbols at coordinates with significant CAPE instability or convective rainfall.
+             */
+            renderLightningBolts() {
+                if (!weatherGrid || !this.adapter.getBoundsBox) return;
+                const b = this.adapter.getBoundsBox();
+                const zoom = this.adapter.getZoom();
+                const degStep = Math.max(0.25, Math.min(3.5, 22 / Math.pow(2, zoom)));
+                const latStart = Math.floor(Math.max(-65, b.s) / degStep) * degStep;
+                const latEnd = Math.min(72, b.n) + degStep;
+                const lonStart = Math.floor(b.w / degStep) * degStep;
+                const lonEnd = b.e + degStep;
+
+                this.bCtx.save();
+                this.bCtx.fillStyle = '#fde047';
+                this.bCtx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+                this.bCtx.lineWidth = 1.2;
+                this.bCtx.lineJoin = 'round';
+
+                const boltScale = Math.max(0.75, Math.min(1.25, zoom / 6.5));
+
+                for (let lat = latStart; lat <= latEnd; lat += degStep) {
+                    for (let lon = lonStart; lon <= lonEnd; lon += degStep) {
+                        const s = this.sampleGrid(lon, lat);
+                        if (!s) continue;
+
+                        const hasStorm = (this.activeLayer === 'lightning')
+                            ? (s.cape >= 550 || s.rain >= 2.0)
+                            : (s.rain >= 1.5 && s.cape >= 450);
+                        if (!hasStorm) continue;
+
+                        const pt = this.adapter.latLngToPoint(lat, lon);
+                        if (pt.x < -20 || pt.x > this.cssWidth + 20 || pt.y < -20 || pt.y > this.cssHeight + 20) continue;
+
+                        this.bCtx.save();
+                        this.bCtx.translate(pt.x, pt.y);
+                        this.bCtx.scale(boltScale, boltScale);
+                        const glow = this.bCtx.createRadialGradient(0, 0, 1, 0, 0, 14);
+                        glow.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+                        glow.addColorStop(1, 'rgba(250, 204, 21, 0)');
+                        this.bCtx.fillStyle = glow;
+                        this.bCtx.beginPath();
+                        this.bCtx.arc(0, 0, 14, 0, Math.PI * 2);
+                        this.bCtx.fill();
+
+                        this.bCtx.fillStyle = '#fde047';
+                        this.bCtx.beginPath();
+                        this.bCtx.moveTo(1.5, -7);
+                        this.bCtx.lineTo(-4.5, 0.8);
+                        this.bCtx.lineTo(-0.4, 0.8);
+                        this.bCtx.lineTo(-2.2, 7);
+                        this.bCtx.lineTo(4.5, -0.8);
+                        this.bCtx.lineTo(0.4, -0.8);
+                        this.bCtx.closePath();
+                        this.bCtx.fill();
+                        this.bCtx.stroke();
+                        this.bCtx.restore();
+                    }
+                }
+                this.bCtx.restore();
+            }
+
+            /**
+             * Renders country border rings projected onto screen coordinates.
+             */
+            renderBorders() {
+                this.bCtx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+                if (!worldBorders) return;
+                const zoom = this.adapter.getZoom();
+                if (zoom >= 10) return;
+                this.bCtx.save();
+                const darkBg = (this.activeLayer === 'rain' || this.activeLayer === 'rain_forecast' || this.activeLayer === 'rain_accum' || this.activeLayer === 'lightning' || this.activeLayer === 'live' || this.activeLayer === 'clouds');
+                this.bCtx.strokeStyle = darkBg ? 'rgba(226, 232, 240, 0.34)' : 'rgba(15, 23, 42, 0.55)';
+                this.bCtx.lineWidth = zoom >= 6 ? 1.15 : 0.9;
+                this.bCtx.beginPath();
+                const project = (pt) => this.adapter.latLngToPoint(pt[1], pt[0]);
+                for (const ring of worldBorders) {
+                    if (ring.length < 2) continue;
+                    let prev = project(ring[0]);
+                    this.bCtx.moveTo(prev.x, prev.y);
+                    for (let i = 1; i < ring.length; i++) {
+                        const pi = project(ring[i]);
+                        if (Math.abs(pi.x - prev.x) < this.cssWidth * 0.7) {
+                            this.bCtx.lineTo(pi.x, pi.y);
+                        } else {
+                            this.bCtx.moveTo(pi.x, pi.y);
+                        }
+                        prev = pi;
+                    }
+                }
+                this.bCtx.stroke();
+                this.bCtx.restore();
+            }
+
+            /**
+             * Precomputes a screen-space (u, v) wind vector grid for fast per-frame particle advection.
+             */
+            buildWindField() {
+                if (!weatherGrid || !this.cssWidth || !this.cssHeight) return;
+                const cols = this.fieldCols, rows = this.fieldRows;
+                const uArr = new Float32Array(cols * rows);
+                const vArr = new Float32Array(cols * rows);
+                const rowLats = new Float32Array(rows);
+                const colLngs = new Float32Array(cols);
+                for (let r = 0; r < rows; r++) rowLats[r] = this.adapter.pointToLatLng(0, (r / (rows - 1)) * this.cssHeight).lat;
+                for (let c = 0; c < cols; c++) colLngs[c] = this.adapter.pointToLatLng((c / (cols - 1)) * this.cssWidth, 0).lng;
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        const s = this.sampleGrid(colLngs[c], rowLats[r]);
+                        const idx = r * cols + c;
+                        uArr[idx] = s ? s.u : 2;
+                        vArr[idx] = s ? s.v : 1;
+                    }
+                }
+                this.windField = { cols, rows, uArr, vArr };
+            }
+
+            /**
+             * Samples screen-space (u, v) wind components at pixel (x, y) via bilinear interpolation.
+             */
+            sampleWindFast(x, y) {
+                if (!this.windField) {
+                    const ll = this.adapter.pointToLatLng(x, y);
+                    const s = this.sampleGrid(ll.lng, ll.lat);
+                    return s ? [s.u, s.v] : [2, 1];
+                }
+                const { cols, rows, uArr, vArr } = this.windField;
+                const fx = Math.max(0, Math.min(cols - 1.001, (x / this.cssWidth) * (cols - 1)));
+                const fy = Math.max(0, Math.min(rows - 1.001, (y / this.cssHeight) * (rows - 1)));
+                const x0 = Math.floor(fx), y0 = Math.floor(fy);
+                const dx = fx - x0, dy = fy - y0;
+                const i00 = y0 * cols + x0, i10 = i00 + 1, i01 = i00 + cols, i11 = i01 + 1;
+                const u = (uArr[i00] * (1 - dx) + uArr[i10] * dx) * (1 - dy) + (uArr[i01] * (1 - dx) + uArr[i11] * dx) * dy;
+                const v = (vArr[i00] * (1 - dx) + vArr[i10] * dx) * (1 - dy) + (vArr[i01] * (1 - dx) + vArr[i11] * dx) * dy;
+                return [u, v];
+            }
+
+            /**
+             * Main animation loop advancing wind streamlines with longer trails and smooth decay.
+             */
+            animate() {
+                if (this.destroyed) return;
+                const showStreamlines = (this.activeLayer === 'wind' || this.activeLayer === 'waves' || this.activeLayer === 'pressure' || this.activeLayer === 'rain' || this.activeLayer === 'rain_forecast');
+                if (weatherGrid && this.cssWidth > 0 && !this.isPanningOrZooming && showStreamlines) {
+                    if (!this.windField) this.buildWindField();
+
+                    const isWind = this.activeLayer === 'wind';
+                    this.wtCtx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+                    this.wtCtx.globalAlpha = isWind ? 0.92 : 0.88;
+                    this.wtCtx.drawImage(this.canvas, 0, 0, this.cssWidth, this.cssHeight);
+                    this.wtCtx.globalAlpha = 1.0;
+
+                    this.ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
+                    this.ctx.drawImage(this.windTrailCanvas, 0, 0, this.cssWidth, this.cssHeight);
+
+                    const zoom = this.adapter.getZoom();
+                    const speedMul = (isWind ? 0.105 : 0.085) * Math.max(0.55, Math.min(1.85, zoom / 5.2));
+                    const activeCount = isWind
+                        ? Math.min(this.particles.length, zoom >= 7.5 ? 1650 : 1300)
+                        : Math.min(this.particles.length, 850);
+
+                    const buckets = [[], [], []];
+                    for (let i = 0; i < activeCount; i++) {
+                        const p = this.particles[i];
+                        p.age++;
+                        if (p.age > (isWind ? p.life * 1.25 : p.life) || p.x < 0 || p.x > this.cssWidth || p.y < 0 || p.y > this.cssHeight) {
+                            Object.assign(p, this.randomParticle());
+                            continue;
+                        }
+                        const [u, v] = this.sampleWindFast(p.x, p.y);
+                        const spd = Math.sqrt(u * u + v * v);
+                        const normScale = spd > 0.01 ? (Math.pow(spd, 0.82) / spd) : 1;
+                        const nx = p.x + u * normScale * speedMul;
+                        const ny = p.y - v * normScale * speedMul;
+                        const bIdx = spd >= 9 ? 2 : (spd >= 4 ? 1 : 0);
+                        buckets[bIdx].push(p.x, p.y, nx, ny);
+                        p.x = nx;
+                        p.y = ny;
+                    }
+
+                    const styles = [
+                        { stroke: 'rgba(255, 255, 255, 0.45)', width: 0.78 },
+                        { stroke: 'rgba(255, 255, 255, 0.72)', width: 1.02 },
+                        { stroke: 'rgba(255, 255, 255, 0.94)', width: 1.28 }
+                    ];
+                    this.ctx.lineCap = 'round';
+                    for (let b = 0; b < 3; b++) {
+                        const pts = buckets[b];
+                        if (!pts.length) continue;
+                        this.ctx.strokeStyle = styles[b].stroke;
+                        this.ctx.lineWidth = styles[b].width;
+                        this.ctx.beginPath();
+                        for (let k = 0; k < pts.length; k += 4) {
+                            this.ctx.moveTo(pts[k], pts[k + 1]);
+                            this.ctx.lineTo(pts[k + 2], pts[k + 3]);
+                        }
+                        this.ctx.stroke();
+                    }
+                }
+                requestAnimationFrame(() => this.animate());
+            }
+        }
+
+        /**
+         * Initializes the primary MapLibre GL WebGL map engine and attaches the WeatherRenderer.
+         */
+        function startWebGLEngine(onFailure) {
+            document.getElementById('status-badge').innerText = '0$ Ops • 60 FPS • WebGL';
+            let map;
+            let loaded = false;
+            const labelItems = [];
+
+            try {
+                map = new maplibregl.Map({
+                    container: 'map',
+                    center: [48.5, 15.2],
+                    zoom: 5.2,
+                    minZoom: 2.2,
+                    maxZoom: 13.5,
+                    attributionControl: false,
+                    style: {
+                        version: 8,
+                        sources: {
+                            basemap: { type: 'raster', tiles: [ARCGIS_BASEMAPS.shaded], tileSize: 256, maxzoom: 13 }
+                        },
+                        layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap' }]
+                    }
+                });
+            } catch (err) {
+                onFailure(err);
+                return null;
+            }
+
+            const watchdog = setTimeout(() => {
+                if (!loaded) {
+                    try { map.remove(); } catch {}
+                    onFailure('WebGL load timeout');
+                }
+            }, 4500);
+
+            map.on('error', (e) => {
+                if (!loaded && e?.error?.message?.toLowerCase().includes('webgl')) {
+                    clearTimeout(watchdog);
+                    try { map.remove(); } catch {}
+                    onFailure(e.error);
+                }
+            });
+
+            function updateLabelVisibility() {
+                const z = map.getZoom();
+                for (const item of labelItems) {
+                    item.el.style.display = z >= item.minZoom ? 'block' : 'none';
+                }
+            }
+
+            const adapter = {
+                getOverlayHost: () => map.getCanvasContainer(),
+                getZoom: () => map.getZoom(),
+                getCenter: () => map.getCenter(),
+                getTileWorldSize: () => 512,
+                pointToLatLng: (x, y) => map.unproject([x, y]),
+                latLngToPoint: (lat, lng) => map.project([lng, lat]),
+                onMoveStart: (fn) => { map.on('movestart', fn); map.on('zoomstart', fn); },
+                onMove: (fn) => map.on('move', fn),
+                getBoundsBox: () => {
+                    const b = map.getBounds();
+                    return { s: b.getSouth(), n: b.getNorth(), w: b.getWest(), e: b.getEast() };
+                },
+                onMoveEnd: (fn) => {
+                    let wasDeep = false;
+                    map.on('moveend', () => {
+                        updateLabelVisibility();
+                        const isDeep = map.getZoom() >= 9.5;
+                        if (isDeep !== wasDeep) {
+                            wasDeep = isDeep;
+                            adapter.switchLayer(activeLayerId);
+                        }
+                        scheduleViewportGrid(adapter);
+                        fn();
+                    });
+                },
+                onResize: (fn) => map.on('resize', fn),
+                zoomIn: () => map.zoomIn(),
+                zoomOut: () => map.zoomOut(),
+                flyTo: (lat, lon, zoom) => map.flyTo({ center: [lon, lat], zoom, duration: 1100 }),
+                switchLayer: (layerId) => {
+                    if (!loaded) return;
+                    const bmKey = LAYER_BASEMAP[layerId] || 'shaded';
+                    const z = map.getZoom();
+                    const bmUrl = (z >= 9.5 && bmKey !== 'sat') ? ARCGIS_BASEMAPS.osm : ARCGIS_BASEMAPS[bmKey];
+                    if (map.getLayer('basemap-layer')) map.removeLayer('basemap-layer');
+                    if (map.getSource('basemap')) map.removeSource('basemap');
+                    const bmMaxZ = (bmUrl === ARCGIS_BASEMAPS.osm || bmUrl === ARCGIS_BASEMAPS.sat) ? 13 : 10;
+                    map.addSource('basemap', { type: 'raster', tiles: [bmUrl], tileSize: 256, maxzoom: bmMaxZ });
+                    const beforeId = map.getLayer('nasa-layer') ? 'nasa-layer' : (map.getLayer('radar-layer') ? 'radar-layer' : undefined);
+                    map.addLayer({ id: 'basemap-layer', type: 'raster', source: 'basemap' }, beforeId);
+
+                    if (layerId === 'live') {
+                        if (!map.getSource('nasa-gibs')) {
+                            map.addSource('nasa-gibs', {
+                                type: 'raster',
+                                tiles: ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg'],
+                                tileSize: 256,
+                                maxzoom: 9
+                            });
+                            const bId = map.getLayer('radar-layer') ? 'radar-layer' : undefined;
+                            map.addLayer({ id: 'nasa-layer', type: 'raster', source: 'nasa-gibs', paint: { 'raster-opacity': 0.88 } }, bId);
+                        }
+                        map.setLayoutProperty('nasa-layer', 'visibility', 'visible');
+                    } else if (map.getLayer('nasa-layer')) {
+                        map.setLayoutProperty('nasa-layer', 'visibility', 'none');
+                    }
+
+                    if (map.getLayer('radar-layer')) {
+                        map.setLayoutProperty('radar-layer', 'visibility', (layerId === 'rain' || layerId === 'live') ? 'visible' : 'none');
+                    }
+                    renderer.setLayer(layerId);
+                },
+                applyRadar: () => {
+                    if (!loaded || !radarInfo) return;
+                    if (map.getLayer('radar-layer')) map.removeLayer('radar-layer');
+                    if (map.getSource('radar')) map.removeSource('radar');
+                    map.addSource('radar', { type: 'raster', tiles: [radarInfo], tileSize: 256, maxzoom: 7 });
+                    map.addLayer({
+                        id: 'radar-layer',
+                        type: 'raster',
+                        source: 'radar',
+                        layout: { visibility: (activeLayerId === 'rain' || activeLayerId === 'live') ? 'visible' : 'none' },
+                        paint: { 'raster-opacity': 0.65 }
+                    });
+                }
+            };
+
+            const renderer = new WeatherRenderer(adapter, 1450);
+            adapter.renderer = renderer;
+
+            map.on('load', () => {
+                loaded = true;
+                clearTimeout(watchdog);
+                ARABIC_PLACES.forEach(pl => {
+                    const el = document.createElement('div');
+                    el.className = `ar-label tier-${pl.tier}`;
+                    el.innerText = pl.name;
+                    el.style.display = 'none';
+                    new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([pl.lon, pl.lat]).addTo(map);
+                    labelItems.push({ el, minZoom: pl.minZoom });
+                });
+                updateLabelVisibility();
+                adapter.applyRadar();
+                renderer.renderHeatmap(false);
+            });
+
+            map.on('mousemove', (e) => updateHoverProbe(e.point.x, e.point.y, e.lngLat.lng, e.lngLat.lat));
+            map.on('mouseout', () => { const p = document.getElementById('hover-probe'); if (p) p.style.display = 'none'; });
+            map.on('click', (e) => showDataCard(e.lngLat.lng, e.lngLat.lat));
+            return adapter;
+        }
+
+        /**
+         * Initializes the Leaflet Canvas 2D fallback map engine when WebGL is unavailable.
+         */
+        function startCanvas2DEngine() {
+            document.getElementById('status-badge').innerText = '0$ Ops • 60 FPS • Canvas 2D';
+            document.getElementById('map').innerHTML = '';
+
+            const map = L.map('map', {
+                center: [15.2, 48.5],
+                zoom: 5,
+                minZoom: 2,
+                maxZoom: 13,
+                zoomControl: false,
+                attributionControl: false
+            });
+
+            let basemapLayer = L.tileLayer(ARCGIS_BASEMAPS[LAYER_BASEMAP[activeLayerId] || 'shaded'], { maxZoom: 13 }).addTo(map);
+            let nasaLayer = null;
+            let radarLayer = null;
+            const labelItems = [];
+
+            ARABIC_PLACES.forEach(pl => {
+                const icon = L.divIcon({
+                    className: `ar-label tier-${pl.tier}`,
+                    html: pl.name,
+                    iconSize: [110, 20],
+                    iconAnchor: [55, 10]
+                });
+                const marker = L.marker([pl.lat, pl.lon], { icon, interactive: false, zIndexOffset: 600 }).addTo(map);
+                const el = marker.getElement();
+                if (el) el.style.display = 'none';
+                labelItems.push({ marker, minZoom: pl.minZoom });
+            });
+
+            function updateLabelVisibility() {
+                const z = map.getZoom();
+                for (const item of labelItems) {
+                    const el = item.marker.getElement();
+                    if (el) el.style.display = z >= item.minZoom ? 'block' : 'none';
+                }
+            }
+            updateLabelVisibility();
+
+            const adapter = {
+                getOverlayHost: () => document.getElementById('map'),
+                getZoom: () => map.getZoom(),
+                getCenter: () => map.getCenter(),
+                getTileWorldSize: () => 256,
+                pointToLatLng: (x, y) => map.containerPointToLatLng([x, y]),
+                latLngToPoint: (lat, lng) => map.latLngToContainerPoint([lat, lng]),
+                onMoveStart: (fn) => { map.on('movestart', fn); map.on('zoomstart', fn); },
+                onMove: (fn) => map.on('move', fn),
+                getBoundsBox: () => {
+                    const b = map.getBounds();
+                    return { s: b.getSouth(), n: b.getNorth(), w: b.getWest(), e: b.getEast() };
+                },
+                onMoveEnd: (fn) => {
+                    let wasDeep = false;
+                    map.on('moveend', () => {
+                        updateLabelVisibility();
+                        const isDeep = map.getZoom() >= 9.5;
+                        if (isDeep !== wasDeep) {
+                            wasDeep = isDeep;
+                            adapter.switchLayer(activeLayerId);
+                        }
+                        scheduleViewportGrid(adapter);
+                        fn();
+                    });
+                },
+                onResize: (fn) => map.on('resize', fn),
+                zoomIn: () => map.zoomIn(),
+                zoomOut: () => map.zoomOut(),
+                flyTo: (lat, lon, zoom) => map.flyTo([lat, lon], zoom, { duration: 1.1 }),
+                switchLayer: (layerId) => {
+                    const bmKey = LAYER_BASEMAP[layerId] || 'shaded';
+                    const bmUrl = (map.getZoom() >= 9.5 && bmKey !== 'sat') ? ARCGIS_BASEMAPS.osm : ARCGIS_BASEMAPS[bmKey];
+                    if (basemapLayer) map.removeLayer(basemapLayer);
+                    const bmMaxNative = (bmUrl === ARCGIS_BASEMAPS.osm || bmUrl === ARCGIS_BASEMAPS.sat) ? 13 : 10;
+                    basemapLayer = L.tileLayer(bmUrl, { maxNativeZoom: bmMaxNative, maxZoom: 13 }).addTo(map);
+                    basemapLayer.bringToBack();
+
+                    if (layerId === 'live') {
+                        if (!nasaLayer) {
+                            nasaLayer = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg', {
+                                maxZoom: 9, opacity: 0.88, zIndex: 250
+                            });
+                        }
+                        nasaLayer.addTo(map);
+                    } else if (nasaLayer && map.hasLayer(nasaLayer)) {
+                        map.removeLayer(nasaLayer);
+                    }
+
+                    if (radarLayer) {
+                        if (layerId === 'rain' || layerId === 'live') radarLayer.addTo(map);
+                        else if (map.hasLayer(radarLayer)) map.removeLayer(radarLayer);
+                    }
+                    renderer.setLayer(layerId);
+                },
+                applyRadar: () => {
+                    if (!radarInfo) return;
+                    if (radarLayer) map.removeLayer(radarLayer);
+                    radarLayer = L.tileLayer(radarInfo, { opacity: 0.65, zIndex: 320, maxNativeZoom: 7, maxZoom: 13 });
+                    if (activeLayerId === 'rain' || activeLayerId === 'live') radarLayer.addTo(map);
+                }
+            };
+
+            const renderer = new WeatherRenderer(adapter, 850);
+            adapter.renderer = renderer;
+            adapter.applyRadar();
+            renderer.renderHeatmap(false);
+
+            map.on('mousemove', (e) => updateHoverProbe(e.containerPoint.x, e.containerPoint.y, e.latlng.lng, e.latlng.lat));
+            map.on('mouseout', () => { const p = document.getElementById('hover-probe'); if (p) p.style.display = 'none'; });
+            map.on('click', (e) => showDataCard(e.latlng.lng, e.latlng.lat));
+            return adapter;
+        }
+
+        /**
+         * Updates the floating cursor telemetry probe with layer-appropriate weather values.
+         */
+        function updateHoverProbe(px, py, lng, lat) {
+            const probe = document.getElementById('hover-probe');
+            if (!probe || !activeEngine?.renderer) return;
+            const s = activeEngine.renderer.sampleGrid(lng, lat);
+            if (!s) { probe.style.display = 'none'; return; }
+
+            const kmh = Math.round(s.speed * 3.6);
+            let readout = '';
+            switch (activeLayerId) {
+                case 'temp':
+                    readout = `${s.temp.toFixed(1)}°م`;
+                    break;
+                case 'sst':
+                    readout = `${(s.sst ?? s.temp).toFixed(1)}°م (سطح البحر)`;
+                    break;
+                case 'dust':
+                    readout = `${Math.round(s.dust ?? (s.speed * 4.5))} µg/m³`;
+                    break;
+                case 'pressure':
+                    readout = `${Math.round(s.press)} hPa`;
+                    break;
+                case 'rain':
+                case 'rain_forecast':
+                    readout = `${s.rain.toFixed(1)} ملم/س • ${kmh} كم/س`;
+                    break;
+                case 'rain_accum':
+                    readout = `${s.accum.toFixed(1)} ملم متراكم`;
+                    break;
+                case 'lightning':
+                    readout = `CAPE ${Math.round(s.cape)} • ${s.rain.toFixed(1)} ملم/س`;
+                    break;
+                case 'clouds':
+                    readout = `سحب ${Math.round(s.clouds)}%`;
+                    break;
+                case 'waves':
+                    readout = `${(s.waveHeight ?? (s.speed * 0.14)).toFixed(1)} م`;
+                    break;
+                default:
+                    readout = `${kmh} كم/س • ${s.temp.toFixed(0)}°م`;
+            }
+
+            probe.style.left = `${px}px`;
+            probe.style.top = `${py}px`;
+            probe.innerText = readout;
+            probe.style.display = 'block';
+        }
+
+        /**
+         * Converts Open-Meteo hourly forecast responses into internal 48-hour grid arrays.
+         */
+        function parseOpenMeteoGrid(lats, lons, rawList) {
+            const parsed = rawList.map(pt => {
+                const h = pt.hourly || {};
+                const spd = h.wind_speed_10m || [];
+                const dir = h.wind_direction_10m || [];
+                const u = [], v = [];
+                for (let i = 0; i < 48; i++) {
+                    const s = (spd[i] || 0) / 3.6;
+                    const rad = ((dir[i] || 0) * Math.PI) / 180;
+                    u.push(-s * Math.sin(rad));
+                    v.push(-s * Math.cos(rad));
+                }
+                const rainArr = h.precipitation || [];
+                let running = 0;
+                const acc = rainArr.map(val => (running += (val || 0)));
+                const wh = new Array(48).fill(0);
+                const sst = [...(h.temperature_2m || [])];
+                const dust = spd.map(val => Number((((val || 0) / 3.6) * 4.5).toFixed(1)));
+                return { u, v, t: h.temperature_2m || [], r: rainArr, acc, c: h.cloud_cover || [], p: h.surface_pressure || [], k: h.cape || [], wh, sst, dust };
+            });
+            return { lats, lons, rows: lats.length, cols: lons.length, data: parsed };
+        }
+
+        /**
+         * Fetches batched Open-Meteo hourly forecast data for all combinations of lats and lons.
+         */
+        async function fetchGridCoords(lats, lons) {
+            const qLats = [], qLons = [];
+            for (const lat of lats) {
+                for (const lon of lons) { qLats.push(lat); qLons.push(lon); }
+            }
+            const chunk = 60;
+            const calls = [];
+            for (let i = 0; i < qLats.length; i += chunk) {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${qLats.slice(i, i + chunk).join(',')}&longitude=${qLons.slice(i, i + chunk).join(',')}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover,surface_pressure,cape&forecast_days=2&timezone=GMT`;
+                calls.push(fetch(url).then(r => r.json()).then(j => (Array.isArray(j) ? j : [j])));
+            }
+            const parts = await Promise.all(calls);
+            return parseOpenMeteoGrid(lats, lons, parts.flat());
+        }
+
+        /**
+         * Loads regional and global live weather grids and refreshes the renderer.
+         */
+        async function enrichGridMarineAndAQ(grid) {
+            if (!grid) return;
+            const qLats = [], qLons = [];
+            for (const lat of grid.lats) {
+                for (const lon of grid.lons) { qLats.push(lat); qLons.push(lon); }
+            }
+            const chunk = 60;
+            const mCalls = [], aqCalls = [];
+            for (let i = 0; i < qLats.length; i += chunk) {
+                const latStr = qLats.slice(i, i + chunk).join(',');
+                const lonStr = qLons.slice(i, i + chunk).join(',');
+                mCalls.push(fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${latStr}&longitude=${lonStr}&hourly=wave_height,sea_surface_temperature&forecast_days=2&timezone=GMT`).then(r => r.json()).then(j => (Array.isArray(j) ? j : [j])).catch(() => []));
+                aqCalls.push(fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latStr}&longitude=${lonStr}&hourly=dust&forecast_days=2&timezone=GMT`).then(r => r.json()).then(j => (Array.isArray(j) ? j : [j])).catch(() => []));
+            }
+            const [mParts, aqParts] = await Promise.all([Promise.all(mCalls), Promise.all(aqCalls)]);
+            const mFlat = mParts.flat(), aqFlat = aqParts.flat();
+            for (let idx = 0; idx < grid.data.length; idx++) {
+                const mh = mFlat[idx]?.hourly;
+                if (mh?.wave_height) grid.data[idx].wh = mh.wave_height.map(v => v ?? 0);
+                if (mh?.sea_surface_temperature) grid.data[idx].sst = mh.sea_surface_temperature.map((v, h) => v ?? grid.data[idx].t[h] ?? 24);
+                const aqh = aqFlat[idx]?.hourly;
+                if (aqh?.dust) grid.data[idx].dust = aqh.dust.map(v => v ?? 0);
+            }
+        }
+
+        async function loadLiveWeatherGrid() {
+            const gLats = [-55, -30, -5, 15, 35, 55];
+            const gLons = [-160, -110, -60, -15, 25, 60, 100, 145];
+            const rLats = [11.5, 13.0, 14.2, 15.0, 15.6, 16.3, 17.5, 19.2];
+            const rLons = [42.5, 44.5, 46.5, 48.0, 48.6, 49.4, 51.2, 53.5];
+            try {
+                const [reg, glob] = await Promise.all([
+                    fetchGridCoords(rLats, rLons),
+                    fetchGridCoords(gLats, gLons)
+                ]);
+                regionalGrid = reg;
+                weatherGrid = glob;
+                activeEngine?.renderer?.buildWindField();
+                activeEngine?.renderer?.renderHeatmap(false);
+
+                // Enrich in background with real Marine (waves/SST) & Air Quality (dust)
+                await Promise.allSettled([enrichGridMarineAndAQ(regionalGrid), enrichGridMarineAndAQ(weatherGrid)]);
+                activeEngine?.renderer?.renderHeatmap(false);
+            } catch (err) {
+                console.warn('Grid fetch warning:', err);
+            }
+        }
+
+        /**
+         * Fetches latest radar tile template from RainViewer and applies it to the active map engine.
+         */
+        async function loadRadar() {
+            try {
+                const resp = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+                const data = await resp.json();
+                const latest = data?.radar?.past?.[data.radar.past.length - 1];
+                if (!latest) return;
+                radarInfo = `${data.host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`;
+                activeEngine?.applyRadar();
+            } catch (err) {
+                console.warn('RainViewer skipped:', err);
+            }
+        }
+
+        /**
+         * Fetches current weather and reverse geocoding info for (lng, lat) and displays the data card.
+         */
+        async function showDataCard(lng, lat, customTitle = null) {
+            const card = document.getElementById('data-card');
+            card.style.display = 'block';
+            document.getElementById('location-name').innerText = customTitle || `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+            try {
+                const resp = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,surface_pressure&timezone=GMT`);
+                const data = await resp.json();
+                const curr = data.current;
+                document.getElementById('val-temp').innerText = `${curr.temperature_2m}°م`;
+                document.getElementById('val-wind').innerText = `${curr.wind_speed_10m} كم/س (${curr.wind_direction_10m}°)`;
+                document.getElementById('val-press').innerText = `${curr.surface_pressure} هكتوباسكال`;
+                document.getElementById('val-rain').innerText = `${curr.precipitation} ملم`;
+                document.getElementById('val-hum').innerText = `${curr.relative_humidity_2m ?? '--'}%`;
+                document.getElementById('val-gust').innerText = `${curr.wind_gusts_10m ?? '--'} كم/س`;
+
+                if (!customTitle) {
+                    const geoResp = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=ar`);
+                    const geoData = await geoResp.json();
+                    const addr = geoData.address || {};
+                    document.getElementById('location-name').innerText = addr.village || addr.hamlet || addr.town || addr.city || addr.state || geoData.display_name?.split(',')[0] || `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+                }
+            } catch (err) {
+                console.error('Point fetch failed:', err);
+            }
+        }
+
+        document.getElementById('data-close').addEventListener('click', () => {
+            document.getElementById('data-card').style.display = 'none';
+        });
+
+        document.getElementById('searchBtn').addEventListener('click', () => {
+            const overlay = document.getElementById('searchOverlay');
+            overlay.classList.toggle('hidden');
+            if (!overlay.classList.contains('hidden')) {
+                document.getElementById('city-search').focus();
+            }
+        });
+
+        document.getElementById('closeSearch').addEventListener('click', () => {
+            document.getElementById('searchOverlay').classList.add('hidden');
+        });
+
+        document.getElementById('city-search').addEventListener('keydown', async (e) => {
+            if (e.key !== 'Enter') return;
+            const q = e.target.value.trim();
+            if (!q) return;
+            try {
+                const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1&accept-language=ar`);
+                const res = await resp.json();
+                if (res && res[0]) {
+                    const lat = parseFloat(res[0].lat);
+                    const lon = parseFloat(res[0].lon);
+                    activeEngine?.flyTo(lat, lon, 10);
+                    showDataCard(lon, lat, res[0].display_name.split(',')[0]);
+                    document.getElementById('searchOverlay').classList.add('hidden');
+                }
+            } catch (err) {
+                console.warn('Search failed:', err);
+            }
+        });
+
+        document.querySelectorAll('.visual-layer-card').forEach(card => {
+            card.addEventListener('click', () => {
+                document.querySelectorAll('.visual-layer-card').forEach(el => el.classList.remove('active-layer-card'));
+                card.classList.add('active-layer-card');
+                activeLayerId = card.dataset.layer;
+                const pill = document.getElementById('activeLayerPillText');
+                if (pill) pill.innerText = card.dataset.label || card.innerText.trim();
+                activeEngine?.switchLayer(activeLayerId);
+                updateLegendBar(activeLayerId);
+                toggleLayersModal(false);
+            });
+        });
+
+        const timeline = document.getElementById('timeline');
+        const handle = document.getElementById('timeline-handle');
+        const progress = document.getElementById('timeline-progress');
+        const timeLabel = document.getElementById('time-label');
+        const playBtn = document.getElementById('playTimelineBtn');
+        const playIcon = document.getElementById('playIcon');
+        const maxForecastHours = 48;
+        let currentHour = 0;
+        let playTimer = null;
+
+        /**
+         * Updates the 48-hour forecast scrubber UI and notifies the weather renderer.
+         */
+        function applyForecastHour(hr) {
+            const maxIdx = maxForecastHours - 1;
+            currentHour = Math.max(0, Math.min(maxIdx, hr));
+            const ratio = maxIdx > 0 ? currentHour / maxIdx : 0;
+            handle.style.left = `${ratio * 100}%`;
+            progress.style.width = `${ratio * 100}%`;
+            timeLabel.innerText = currentHour === 0 ? 'الآن' : `+${currentHour} ساعة`;
+            activeEngine?.renderer?.setForecastHour(currentHour);
+        }
+
+        if (playBtn) {
+            playBtn.addEventListener('click', () => {
+                if (playTimer) {
+                    clearInterval(playTimer);
+                    playTimer = null;
+                    if (playIcon) playIcon.className = 'fa-solid fa-play text-[8px]';
+                } else {
+                    if (playIcon) playIcon.className = 'fa-solid fa-pause text-[8px]';
+                    playTimer = setInterval(() => {
+                        const next = (currentHour + 1) >= maxForecastHours ? 0 : currentHour + 1;
+                        applyForecastHour(next);
+                    }, 900);
+                }
+            });
+        }
+
+        const scrubTimelineClientX = (clientX) => {
+            const rect = timeline.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+            applyForecastHour(Math.round(ratio * (maxForecastHours - 1)));
+        };
+
+        timeline.addEventListener('mousedown', (e) => {
+            if (playTimer) {
+                clearInterval(playTimer);
+                playTimer = null;
+                if (playIcon) playIcon.className = 'fa-solid fa-play text-[8px]';
+            }
+            const update = (ev) => scrubTimelineClientX(ev.clientX);
+            update(e);
+            window.addEventListener('mousemove', update);
+            window.addEventListener('mouseup', () => window.removeEventListener('mousemove', update), { once: true });
+        });
+
+        timeline.addEventListener('touchstart', (e) => {
+            if (playTimer) {
+                clearInterval(playTimer);
+                playTimer = null;
+                if (playIcon) playIcon.className = 'fa-solid fa-play text-[8px]';
+            }
+            if (e.touches[0]) scrubTimelineClientX(e.touches[0].clientX);
+        }, { passive: true });
+
+        timeline.addEventListener('touchmove', (e) => {
+            if (e.touches[0]) scrubTimelineClientX(e.touches[0].clientX);
+        }, { passive: true });
+
+        if (supportsWebGL()) {
+            activeEngine = startWebGLEngine(() => {
+                activeEngine?.renderer?.destroy();
+                activeEngine = startCanvas2DEngine();
+            });
+            if (!activeEngine) activeEngine = startCanvas2DEngine();
+        } else {
+            activeEngine = startCanvas2DEngine();
+        }
+
+        document.getElementById('resetWorldBtn')?.addEventListener('click', () => activeEngine?.flyTo(15.2, 48.5, 5.2));
+        document.getElementById('zoomInBtn')?.addEventListener('click', () => activeEngine?.zoomIn?.());
+        document.getElementById('zoomOutBtn')?.addEventListener('click', () => activeEngine?.zoomOut?.());
+        document.getElementById('locateMeBtn')?.addEventListener('click', () => {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => activeEngine?.flyTo(pos.coords.latitude, pos.coords.longitude, 10),
+                    () => activeEngine?.flyTo(14.5425, 49.1242, 9)
+                );
+            }
+        });
+
+        let vpTimer = null;
+        let lastVpKey = '';
+        /**
+         * Schedules a higher-resolution grid fetch inside the current map bounds when zoomed in.
+         */
+        function scheduleViewportGrid(adapter) {
+            const z = adapter.getZoom();
+            if (z < 6.5) {
+                viewportGrid = null;
+                viewportBounds = null;
+                return;
+            }
+            clearTimeout(vpTimer);
+            vpTimer = setTimeout(async () => {
+                const b = adapter.getBoundsBox();
+                const latSpan = Math.max(0.2, b.n - b.s);
+                const lonSpan = Math.max(0.2, b.e - b.w);
+                const s = Math.max(-80, b.s - latSpan * 0.12);
+                const n = Math.min(80, b.n + latSpan * 0.12);
+                const w = Math.max(-180, b.w - lonSpan * 0.12);
+                const e = Math.min(180, b.e + lonSpan * 0.12);
+                const key = `${s.toFixed(2)},${n.toFixed(2)},${w.toFixed(2)},${e.toFixed(2)}`;
+                if (key === lastVpKey) return;
+                lastVpKey = key;
+                const steps = 6;
+                const lats = [], lons = [];
+                for (let i = 0; i < steps; i++) {
+                    lats.push(Number((s + ((n - s) * i) / (steps - 1)).toFixed(4)));
+                    lons.push(Number((w + ((e - w) * i) / (steps - 1)).toFixed(4)));
+                }
+                try {
+                    const g = await fetchGridCoords(lats, lons);
+                    viewportGrid = g;
+                    viewportBounds = { s, n, w, e };
+                    activeEngine?.renderer?.buildWindField();
+                    activeEngine?.renderer?.renderHeatmap(false);
+                } catch {}
+            }, 350);
+        }
+
+        /**
+         * Loads simplified country boundary rings from GeoJSON for vector border rendering.
+         */
+        async function loadWorldBorders() {
+            try {
+                const resp = await fetch('https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json');
+                const geo = await resp.json();
+                const rings = [];
+                for (const feat of (geo.features || [])) {
+                    const g = feat.geometry;
+                    if (!g) continue;
+                    const simplify = (r) => {
+                        const out = [];
+                        let last = null;
+                        for (const pt of r) {
+                            if (!last || Math.abs(pt[0] - last[0]) > 0.32 || Math.abs(pt[1] - last[1]) > 0.32) {
+                                out.push(pt);
+                                last = pt;
+                            }
+                        }
+                        return out.length >= 3 ? out : r;
+                    };
+                    if (g.type === 'Polygon') {
+                        for (const r of g.coordinates) rings.push(simplify(r));
+                    } else if (g.type === 'MultiPolygon') {
+                        for (const poly of g.coordinates) {
+                            for (const r of poly) rings.push(simplify(r));
+                        }
+                    }
+                }
+                worldBorders = rings;
+                activeEngine?.renderer?.renderVectorOverlays();
+            } catch (err) {
+                console.warn('Borders load skipped:', err);
+            }
+        }
+
+        loadWorldBorders();
+        updateLegendBar(activeLayerId);
+        loadLiveWeatherGrid();
+        loadRadar();
+        setInterval(loadRadar, 10 * 60 * 1000);
+    })();
+    </script>
+</body>
+</html>
