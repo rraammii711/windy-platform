@@ -52,6 +52,39 @@ export default function App() {
   const [models, setModels] = useState<ModelSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [showIosHint, setShowIosHint] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    if (window.matchMedia('(display-mode: standalone)').matches) {
+      setIsInstalled(true);
+    }
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice?.outcome === 'accepted') setInstallPrompt(null);
+    } else {
+      setShowIosHint(true);
+    }
+  };
 
   useEffect(() => {
     const fetchAllCities = async () => {
@@ -167,16 +200,47 @@ export default function App() {
             <p className="text-[11px] text-sky-400">الرادار المباشر وتوقعات النماذج</p>
           </div>
         </div>
-        <form onSubmit={handleSearch} className="flex-1 max-w-xs">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث عن مدينة..."
-            className="w-full bg-slate-900/90 border border-slate-700/70 rounded-full px-3.5 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
-          />
-        </form>
+        <div className="flex items-center gap-2 flex-1 justify-end max-w-sm">
+          <form onSubmit={handleSearch} className="flex-1 max-w-[200px]">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ابحث عن مدينة..."
+              className="w-full bg-slate-900/90 border border-slate-700/70 rounded-full px-3.5 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+            />
+          </form>
+          {!isInstalled && (
+            <button
+              onClick={handleInstallClick}
+              className="shrink-0 bg-gradient-to-l from-sky-500 to-cyan-400 text-slate-950 font-extrabold text-xs px-3 py-1.5 rounded-full shadow-lg hover:brightness-110 transition cursor-pointer"
+            >
+              ⬇ تثبيت التطبيق
+            </button>
+          )}
+        </div>
       </header>
+
+      {showIosHint && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowIosHint(false)}>
+          <div className="bg-[#0B1B36] border border-sky-400/30 rounded-3xl p-5 max-w-sm w-full text-right shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-3 mb-3">
+              <img src="/icon-192.png" alt="طقس اليمن" className="w-12 h-12 rounded-2xl border border-amber-400/40" />
+              <div>
+                <h3 className="font-black text-base text-white">تثبيت تطبيق طقس اليمن</h3>
+                <p className="text-xs text-sky-300">على هاتفك خلال ثوانٍ</p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-200 leading-relaxed mb-4">
+              على <strong>آيفون (Safari)</strong>: اضغط زر المشاركة (⬆️) بالأسفل ثم اختر <strong>إضافة إلى الشاشة الرئيسية</strong>.<br />
+              على <strong>أندرويد (Chrome)</strong>: اضغط قائمة المتصفح (⋮) ثم اختر <strong>تثبيت التطبيق</strong>.
+            </p>
+            <button onClick={() => setShowIosHint(false)} className="w-full bg-sky-500 text-slate-950 font-bold text-xs py-2.5 rounded-xl cursor-pointer">
+              فهمت
+            </button>
+          </div>
+        </div>
+      )}
 
       {tab === "home" && (
         <main className="max-w-3xl w-full mx-auto p-4 space-y-4">
