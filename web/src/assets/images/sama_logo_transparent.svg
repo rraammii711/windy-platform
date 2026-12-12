@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 144" fill="none">
+  <defs>
+    <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FCD34D" stop-opacity="0.72"/>
+      <stop offset="55%" stop-color="#F59E0B" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sunDisc" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="48%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </radialGradient>
+    <linearGradient id="sunRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="cloudBack" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#EFF6FF"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <linearGradient id="cloudFront" x1="30%" y1="0%" x2="70%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="60%" stop-color="#F1F5F9"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <filter id="softShadow" x="-12%" y="-12%" width="128%" height="132%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#041226" flood-opacity="0.34"/>
+    </filter>
+    <filter id="ribbonShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="-1" dy="2" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <!-- Soft radial golden glow behind the sun -->
+  <circle cx="116" cy="54" r="50" fill="url(#sunGlow)"/>
+
+  <!-- Delicate golden sun rays -->
+  <g stroke="#FCD34D" stroke-width="2.6" stroke-linecap="round" opacity="0.88">
+    <line x1="116" y1="8" x2="116" y2="17"/>
+    <line x1="148" y1="18" x2="142" y2="25"/>
+    <line x1="164" y1="45" x2="155" y2="47"/>
+    <line x1="158" y1="74" x2="150" y2="69"/>
+    <line x1="86" y1="16" x2="92" y2="23"/>
+  </g>
+
+  <!-- Layered 3D Sun Disc -->
+  <g filter="url(#softShadow)">
+    <circle cx="116" cy="54" r="30" fill="url(#sunDisc)" stroke="url(#sunRim)" stroke-width="2"/>
+    <path d="M96 42a22 22 0 0 1 34 -4" stroke="#FEF9C3" stroke-width="3" stroke-linecap="round" opacity="0.72"/>
+  </g>
+
+  <!-- Main 3D Layered Ribbon Cloud -->
+  <g filter="url(#softShadow)">
+    <!-- Back-Left Cloud Lobe -->
+    <path d="M36 120 C19 120 8 108 8 92 C8 78 18 67 32 65 C35 43 54 27 77 27 C99 27 117 42 121 63 L98 92 L58 120 Z" fill="url(#cloudBack)"/>
+    <!-- Subtle inner highlight on back-left cloud -->
+    <path d="M36 69 C39 48 56 34 77 34 C94 34 109 44 114 60" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+
+    <!-- Front-Right Layered Wave Cloud -->
+    <path filter="url(#ribbonShadow)" d="M40 124 C56 124 68 112 78 96 C88 80 99 66 116 66 C133 66 146 77 148 92 C161 93 170 103 170 114 C170 122 162 124 152 124 Z" fill="url(#cloudFront)"/>
+    <!-- Crisp diagonal ribbon crest -->
+    <path d="M44 118 C61 114 71 101 81 86 C90 73 101 66 116 66 C131 66 144 75 147 90" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" opacity="0.92"/>
+  </g>
+</svg>
