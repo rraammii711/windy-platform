@@ -11,8 +11,16 @@ DATA_DIR = "web/public/weather-data"
 TARGET_WIDTH = 1440
 TARGET_HEIGHT = 720
 
+# Global coarse grid (~5 deg, 2664 pts)
 SAMPLE_LATS = np.linspace(85.0, -85.0, 37, dtype=np.float64)
 SAMPLE_LONS = np.linspace(-180.0, 175.0, 72, dtype=np.float64)
+
+# High-resolution regional grid (0.5 deg) over Yemen, Red Sea, Gulf of Aden & Arabian Peninsula
+REG_LAT_MAX, REG_LAT_MIN = 28.0, 8.0
+REG_LON_MIN, REG_LON_MAX = 34.0, 60.0
+REG_LATS = np.linspace(REG_LAT_MAX, REG_LAT_MIN, 41, dtype=np.float64)
+REG_LONS = np.linspace(REG_LON_MIN, REG_LON_MAX, 53, dtype=np.float64)
+
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 
@@ -20,7 +28,7 @@ def ensure_dir():
     os.makedirs(DATA_DIR, exist_ok=True)
 
 
-def _smooth_upsample_to_target(grid_2d: np.ndarray, default_val: float, dtype=np.float32) -> np.ndarray:
+def _smooth_upsample_to_target(grid_2d: np.ndarray, default_val: float, dtype=np.float32, order: int = 3) -> np.ndarray:
     arr = np.asarray(grid_2d, dtype=np.float64)
     if arr.size == 0 or not np.isfinite(arr).any():
         return np.full((TARGET_HEIGHT, TARGET_WIDTH), default_val, dtype=dtype)
@@ -31,7 +39,7 @@ def _smooth_upsample_to_target(grid_2d: np.ndarray, default_val: float, dtype=np
         arr = np.nan_to_num(arr, nan=mean_val, posinf=mean_val, neginf=mean_val)
     zoom_y = TARGET_HEIGHT / arr.shape[0]
     zoom_x = TARGET_WIDTH / arr.shape[1]
-    upsampled = zoom(arr, (zoom_y, zoom_x), order=1, mode="nearest")
+    upsampled = zoom(arr, (zoom_y, zoom_x), order=order, mode="nearest")
     return np.clip(upsampled[:TARGET_HEIGHT, :TARGET_WIDTH], -1e6, 1e6).astype(dtype)
 
 
@@ -53,9 +61,9 @@ async def _fetch_chunk(client: httpx.AsyncClient, lats_batch: list[float], lons_
             return None
 
 
-async def _fetch_global_sample_grids() -> dict[str, np.ndarray]:
-    n_lat = len(SAMPLE_LATS)
-    n_lon = len(SAMPLE_LONS)
+async def _fetch_grid(lats_arr: np.ndarray, lons_arr: np.ndarray) -> dict[str, np.ndarray]:
+    n_lat = len(lats_arr)
+    n_lon = len(lons_arr)
 
     u_grid = np.full((n_lat, n_lon), np.nan, dtype=np.float64)
     v_grid = np.full((n_lat, n_lon), np.nan, dtype=np.float64)
@@ -65,8 +73,8 @@ async def _fetch_global_sample_grids() -> dict[str, np.ndarray]:
     clouds_grid = np.full((n_lat, n_lon), np.nan, dtype=np.float64)
     cape_grid = np.full((n_lat, n_lon), np.nan, dtype=np.float64)
 
-    lat_batches = [list(SAMPLE_LATS[i : i + 6]) for i in range(0, n_lat, 6)]
-    lons_list = [float(x) for x in SAMPLE_LONS]
+    lat_batches = [list(lats_arr[i : i + 6]) for i in range(0, n_lat, 6)]
+    lons_list = [float(x) for x in lons_arr]
 
     semaphore = asyncio.Semaphore(6)
     limits = httpx.Limits(max_connections=10, max_keepalive_connections=6)
@@ -75,8 +83,8 @@ async def _fetch_global_sample_grids() -> dict[str, np.ndarray]:
         tasks = [_fetch_chunk(client, batch, lons_list, semaphore) for batch in lat_batches]
         results = await asyncio.gather(*tasks)
 
-    lat_to_idx = {round(float(lat), 2): idx for idx, lat in enumerate(SAMPLE_LATS)}
-    lon_to_idx = {round(float(lon), 2): idx for idx, lon in enumerate(SAMPLE_LONS)}
+    lat_to_idx = {round(float(lat), 2): idx for idx, lat in enumerate(lats_arr)}
+    lon_to_idx = {round(float(lon), 2): idx for idx, lon in enumerate(lons_arr)}
 
     def _find_nearest_idx(val: float, mapping: dict[float, int]) -> int:
         best_key = min(mapping.keys(), key=lambda k: abs(k - val))
@@ -125,6 +133,52 @@ async def _fetch_global_sample_grids() -> dict[str, np.ndarray]:
     }
 
 
+async def _fetch_all_grids():
+    global_task = _fetch_grid(SAMPLE_LATS, SAMPLE_LONS)
+    regional_task = _fetch_grid(REG_LATS, REG_LONS)
+    return await asyncio.gather(global_task, regional_task)
+
+
+def _blend_regional_into_global(global_arr: np.ndarray, reg_arr: np.ndarray, default_val: float, clamp_min: float = -1e6) -> np.ndarray:
+    arr = np.asarray(reg_arr, dtype=np.float64)
+    if arr.size == 0 or not np.isfinite(arr).any():
+        return global_arr
+    if not np.isfinite(arr).all():
+        mean_val = float(np.nanmean(arr))
+        if not np.isfinite(mean_val):
+            mean_val = default_val
+        arr = np.nan_to_num(arr, nan=mean_val, posinf=mean_val, neginf=mean_val)
+
+    # Pixel coordinates for [REG_LAT_MAX..REG_LAT_MIN] x [REG_LON_MIN..REG_LON_MAX] in 1440x720 (0.25 deg/px)
+    y0 = int(round((90.0 - REG_LAT_MAX) / 180.0 * (TARGET_HEIGHT - 1)))
+    y1 = int(round((90.0 - REG_LAT_MIN) / 180.0 * (TARGET_HEIGHT - 1)))
+    x0 = int(round((REG_LON_MIN + 180.0) / 360.0 * (TARGET_WIDTH - 1)))
+    x1 = int(round((REG_LON_MAX + 180.0) / 360.0 * (TARGET_WIDTH - 1)))
+
+    reg_h = max(1, y1 - y0 + 1)
+    reg_w = max(1, x1 - x0 + 1)
+    reg_up = zoom(arr, (reg_h / arr.shape[0], reg_w / arr.shape[1]), order=1, mode="nearest")[:reg_h, :reg_w]
+
+    # Smooth 8-pixel (2-deg) feather at regional borders
+    feather = 8
+    wy = np.ones(reg_h, dtype=np.float32)
+    wx = np.ones(reg_w, dtype=np.float32)
+    if reg_h > 2 * feather:
+        ramp_y = 0.5 * (1.0 - np.cos(np.pi * np.arange(feather, dtype=np.float32) / feather))
+        wy[:feather] = ramp_y
+        wy[-feather:] = ramp_y[::-1]
+    if reg_w > 2 * feather:
+        ramp_x = 0.5 * (1.0 - np.cos(np.pi * np.arange(feather, dtype=np.float32) / feather))
+        wx[:feather] = ramp_x
+        wx[-feather:] = ramp_x[::-1]
+    mask = wy[:, None] * wx[None, :]
+
+    out = global_arr.copy()
+    patch = out[y0:y1+1, x0:x1+1]
+    out[y0:y1+1, x0:x1+1] = np.clip(reg_up * mask + patch * (1.0 - mask), clamp_min, 1e6).astype(np.float32)
+    return out
+
+
 def _fallback_physics_grids() -> dict[str, np.ndarray]:
     lats = np.linspace(90.0, -90.0, TARGET_HEIGHT, dtype=np.float32)[:, None]
     lons = np.linspace(-180.0, 180.0, TARGET_WIDTH, endpoint=False, dtype=np.float32)[None, :]
@@ -149,22 +203,31 @@ def normalize(arr: np.ndarray, min_val: float, max_val: float) -> np.ndarray:
 
 def fetch_and_process():
     ensure_dir()
-    print("Fetching global weather data for 1440x720 grid...")
+    print("Fetching global + 0.5-deg Yemen/Arabia weather data for 1440x720 textures...")
     try:
-        sampled = asyncio.run(_fetch_global_sample_grids())
+        sampled, regional = asyncio.run(_fetch_all_grids())
         valid_temp_count = int(np.isfinite(sampled["temp"]).sum())
         if valid_temp_count < 50:
             grids = _fallback_physics_grids()
         else:
             grids = {
-                "u": _smooth_upsample_to_target(sampled["u"], 0.0, np.float32),
-                "v": _smooth_upsample_to_target(sampled["v"], 0.0, np.float32),
-                "temp": _smooth_upsample_to_target(sampled["temp"], 288.15, np.float32),
-                "press": _smooth_upsample_to_target(sampled["press"], 1013.25, np.float32),
-                "rain": _smooth_upsample_to_target(sampled["rain"], 0.0, np.float32),
-                "clouds": _smooth_upsample_to_target(sampled["clouds"], 0.0, np.float32),
-                "cape": _smooth_upsample_to_target(sampled["cape"], 0.0, np.float32),
+                "u": _smooth_upsample_to_target(sampled["u"], 0.0, np.float32, order=3),
+                "v": _smooth_upsample_to_target(sampled["v"], 0.0, np.float32, order=3),
+                "temp": _smooth_upsample_to_target(sampled["temp"], 288.15, np.float32, order=3),
+                "press": _smooth_upsample_to_target(sampled["press"], 1013.25, np.float32, order=3),
+                "rain": np.maximum(0.0, _smooth_upsample_to_target(sampled["rain"], 0.0, np.float32, order=1)),
+                "clouds": np.clip(_smooth_upsample_to_target(sampled["clouds"], 0.0, np.float32, order=1), 0.0, 100.0),
+                "cape": np.maximum(0.0, _smooth_upsample_to_target(sampled["cape"], 0.0, np.float32, order=1)),
             }
+            if int(np.isfinite(regional["temp"]).sum()) >= 100:
+                print("Blending 0.5-deg Yemen & Arabian Peninsula regional grid...")
+                grids["u"] = _blend_regional_into_global(grids["u"], regional["u"], 0.0)
+                grids["v"] = _blend_regional_into_global(grids["v"], regional["v"], 0.0)
+                grids["temp"] = _blend_regional_into_global(grids["temp"], regional["temp"], 288.15, 180.0)
+                grids["press"] = _blend_regional_into_global(grids["press"], regional["press"], 1013.25, 850.0)
+                grids["rain"] = _blend_regional_into_global(grids["rain"], regional["rain"], 0.0, 0.0)
+                grids["clouds"] = np.clip(_blend_regional_into_global(grids["clouds"], regional["clouds"], 0.0, 0.0), 0.0, 100.0)
+                grids["cape"] = _blend_regional_into_global(grids["cape"], regional["cape"], 0.0, 0.0)
     except Exception as e:
         print(f"Fetch pipeline error ({e}); using fallback field.")
         grids = _fallback_physics_grids()
@@ -201,8 +264,9 @@ def fetch_and_process():
     meta = {
         "bounds": [-90.0, -180.0, 90.0, 180.0],
         "size": [TARGET_HEIGHT, TARGET_WIDTH],
+        "regionalBounds": [REG_LAT_MIN, REG_LON_MIN, REG_LAT_MAX, REG_LON_MAX],
         "updatedAt": datetime.now(timezone.utc).isoformat(),
-        "sources": ["Open-Meteo Global Grid", "NOAA GFS 0.25deg", "ECMWF IFS Open Data 0.25deg"],
+        "sources": ["Open-Meteo Global + 0.5deg Arabia/Yemen", "NOAA GFS 0.25deg", "ECMWF IFS Open Data 0.25deg"],
         "stats": {
             "u": [u_min, u_max], "v": [v_min, v_max],
             "temp": [t_min, t_max], "press": [p_min, p_max],
