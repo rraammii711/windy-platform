@@ -9,9 +9,15 @@
     720,
     1440
   ],
-  "updatedAt": "2026-12-13T13:04:28.737909+00:00",
+  "regionalBounds": [
+    8.0,
+    34.0,
+    28.0,
+    60.0
+  ],
+  "updatedAt": "2026-12-13T13:16:15.437665+00:00",
   "sources": [
-    "Open-Meteo Global Grid",
+    "Open-Meteo Global + 0.5deg Arabia/Yemen",
     "NOAA GFS 0.25deg",
     "ECMWF IFS Open Data 0.25deg"
   ],
