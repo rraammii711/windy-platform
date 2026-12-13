@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: update-weather-${{ github.ref }}
@@ -16,18 +14,10 @@ concurrency:
 
 jobs:
   update-data:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Install system dependencies for GRIB2 (ECMWF ecCodes)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libeccodes-dev
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -39,14 +29,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r scripts/requirements.txt
 
-      - name: Run GRIB2 to Textures conversion script
+      - name: Generate Global Weather Textures
         run: python scripts/grib_to_textures.py
 
       - name: Commit and push weather data changes
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add public/weather-data/
+          git add web/public/weather-data/
           if git diff --staged --quiet; then
             echo "No changes to commit."
           else
@@ -61,20 +51,7 @@ jobs:
                   echo "Error: Push failed after 3 attempts."
                   exit 1
                 fi
-                echo "Push failed, retrying in 5s..."
                 sleep 5
               fi
             done
           fi
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: 'public'
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4

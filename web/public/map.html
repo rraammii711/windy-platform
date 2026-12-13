@@ -1413,7 +1413,7 @@
                 if (!weatherGrid || !this.adapter.getBoundsBox) return;
                 const b = this.adapter.getBoundsBox();
                 const zoom = this.adapter.getZoom();
-                const degStep = Math.max(0.25, Math.min(3.5, 22 / Math.pow(2, zoom)));
+                const degStep = Math.max(0.65, Math.min(5.5, 36 / Math.pow(2, zoom)));
                 const latStart = Math.floor(Math.max(-65, b.s) / degStep) * degStep;
                 const latEnd = Math.min(72, b.n) + degStep;
                 const lonStart = Math.floor(b.w / degStep) * degStep;
@@ -1437,7 +1437,10 @@
                             : (s.rain >= 1.5 && s.cape >= 450);
                         if (!hasStorm) continue;
 
-                        const pt = this.adapter.latLngToPoint(lat, lon);
+                        const j1 = Math.abs(Math.sin(lat * 12.9898 + lon * 78.233) * 43758.5453) % 1;
+                        const j2 = Math.abs(Math.sin(lat * 93.989 + lon * 67.345) * 24634.6345) % 1;
+                        if (s.cape < 900 && j1 > 0.45) continue;
+                        const pt = this.adapter.latLngToPoint(lat + (j1 - 0.5) * degStep * 0.75, lon + (j2 - 0.5) * degStep * 0.75);
                         if (pt.x < -20 || pt.x > this.cssWidth + 20 || pt.y < -20 || pt.y > this.cssHeight + 20) continue;
 
                         this.bCtx.save();
@@ -2003,15 +2006,86 @@
             }
         }
 
+        async function loadPrecomputedTexturesGrid() {
+            try {
+                const metaResp = await fetch('/weather-data/meta.json', { cache: 'no-store' });
+                if (!metaResp.ok) return null;
+                const meta = await metaResp.json();
+                const loadImg = (src) => new Promise((resolve, reject) => {
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    img.onload = () => resolve(img);
+                    img.onerror = reject;
+                    img.src = src + '?t=' + Date.now();
+                });
+                const [img1, img2] = await Promise.all([
+                    loadImg('/weather-data/wind_temp_press.png'),
+                    loadImg('/weather-data/rain_cloud_cape.png')
+                ]);
+                const W = img1.width, H = img1.height;
+                const getPixels = (img) => {
+                    const c = document.createElement('canvas');
+                    c.width = W; c.height = H;
+                    const ctx = c.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    return ctx.getImageData(0, 0, W, H).data;
+                };
+                const px1 = getPixels(img1);
+                const px2 = getPixels(img2);
+                const st = meta.stats || {};
+                const decode = (val, range) => range ? (range[0] + (val / 255) * (range[1] - range[0])) : 0;
+
+                // Sample 36x72 high-res global grid (2,592 points) from 1440x720 textures
+                const gLats = [], gLons = [];
+                for (let r = 0; r < 36; r++) gLats.push(85 - (r / 35) * 170);
+                for (let c = 0; c < 72; c++) gLons.push(-180 + (c / 71) * 355);
+
+                const data = [];
+                for (let r = 0; r < gLats.length; r++) {
+                    const py = Math.min(H - 1, Math.max(0, Math.round(((90 - gLats[r]) / 180) * (H - 1))));
+                    for (let c = 0; c < gLons.length; c++) {
+                        const px = Math.min(W - 1, Math.max(0, Math.round(((gLons[c] + 180) / 360) * (W - 1))));
+                        const idx = (py * W + px) * 4;
+                        const uVal = decode(px1[idx], st.u);
+                        const vVal = decode(px1[idx + 1], st.v);
+                        let tVal = decode(px1[idx + 2], st.temp);
+                        if (tVal > 150) tVal -= 273.15;
+                        const pVal = decode(px1[idx + 3], st.press);
+                        const rVal = decode(px2[idx], st.rain);
+                        const cVal = decode(px2[idx + 2], st.clouds);
+                        const kVal = decode(px2[idx + 3], st.cape);
+                        const spd = Math.hypot(uVal, vVal);
+                        const dustVal = Number((spd * 4.5).toFixed(1));
+                        const arr48 = (val) => new Array(48).fill(val);
+                        data.push({
+                            u: arr48(uVal), v: arr48(vVal), t: arr48(tVal),
+                            r: arr48(rVal), acc: arr48(rVal), c: arr48(cVal),
+                            p: arr48(pVal), k: arr48(kVal), wh: arr48(0),
+                            sst: arr48(tVal), dust: arr48(dustVal)
+                        });
+                    }
+                }
+                return { lats: gLats, lons: gLons, rows: gLats.length, cols: gLons.length, data };
+            } catch {
+                return null;
+            }
+        }
+
         async function loadLiveWeatherGrid() {
             const gLats = [-55, -30, -5, 15, 35, 55];
             const gLons = [-160, -110, -60, -15, 25, 60, 100, 145];
             const rLats = [11.5, 13.0, 14.2, 15.0, 15.6, 16.3, 17.5, 19.2];
             const rLons = [42.5, 44.5, 46.5, 48.0, 48.6, 49.4, 51.2, 53.5];
             try {
+                const texGrid = await loadPrecomputedTexturesGrid();
+                if (texGrid) {
+                    weatherGrid = texGrid;
+                    activeEngine?.renderer?.buildWindField();
+                    activeEngine?.renderer?.renderHeatmap(false);
+                }
                 const [reg, glob] = await Promise.all([
                     fetchGridCoords(rLats, rLons),
-                    fetchGridCoords(gLats, gLons)
+                    texGrid ? Promise.resolve(texGrid) : fetchGridCoords(gLats, gLons)
                 ]);
                 regionalGrid = reg;
                 weatherGrid = glob;
