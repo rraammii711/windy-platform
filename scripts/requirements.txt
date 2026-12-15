@@ -1,7 +1,5 @@
 httpx
 numpy
-Pillow
-xarray
-cfgrib
-eccodes
+pillow
 scipy
+eccodes
